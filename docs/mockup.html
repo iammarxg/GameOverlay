@@ -81,7 +81,7 @@ const T={
   L:()=>`<div class="rows">${row('GPU','gpu')}${row('Temperature','gpuT')}${row('Hotspot','gpuH')}${row('Power','gpuW')}${row('Clock','gpuC')}${row('Fan','gpuF')}</div>`},
  cpu:{name:'CPU',S:()=>small('CPU','cpu','cpuT'),
   M:()=>`<div class="split"><div><div class="n">CPU</div><div class="big" style="font-size:29px;margin-top:4px" data-b="cpu"></div></div><div class="rows" style="text-align:right;gap:2px"><b class="v" data-b="cpuT"></b><b class="v" data-b="cpuW"></b><span class="n" data-b="cpuC"></span></div></div>`,
-  L:()=>`<div class="rows">${row('CPU','cpu')}${row('Busiest thread','thr')}${row('Temperature','cpuT')}${row('Power','cpuW')}${row('Clock','cpuC')}${row('Fan','cpuF')}</div>`},
+  L:()=>`<div class="rows">${row('CPU','cpu')}${row('Busiest thread','busiest')}${row('Temperature','cpuT')}${row('Power','cpuW')}${row('Clock','cpuC')}${row('Fan','cpuF')}</div>`},
  limit:{name:'What’s limiting FPS',M:()=>`<div class="v" style="font-size:14px;margin:4px 0 3px" data-b="limit"></div><div class="n" data-b="tip"></div>`},
  vram:{name:'VRAM',S:()=>small('VRAM','vramP','vramS'),
   M:()=>`<div class="r"><span class="n">VRAM</span><span><b class="v" data-b="vram"></b><span class="n"> of 16 GB</span></span></div><div class="track"><i style="width:62%"></i><i style="width:12%"></i></div><div class="n">Game 9.9, others 1.9</div>`},
@@ -136,7 +136,7 @@ function step(){tick++;const base=fg===1?13.9:15.6,spike=tick%47===0?26:tick%47=
 function numbers(){const s=[...hist].sort((a,b)=>a-b),avg=hist.reduce((a,b)=>a+b)/hist.length,real=1000/avg,j=(a,b)=>Math.round(a+Math.random()*b);
  D={fps:Math.round(real*fg),real:Math.round(real)+' FPS',low:Math.round(1000/s[117]),low01:Math.round(1000/s[119]),ms:hist.at(-1).toFixed(1)+' ms',med:s[60].toFixed(1)+' ms',worst:s[119].toFixed(1)+' ms',
  gpu:j(96,3)+'%',gpuT:j(63,2)+' °C',gpuH:j(74,2)+' °C',gpuW:j(236,14)+' W',gpuC:(2700+j(0,60)).toLocaleString('en')+' MHz',gpuF:(1410+j(0,30)).toLocaleString('en')+' rpm',
- cpu:j(44,8)+'%',cpuT:j(67,3)+' °C',cpuW:j(72,8)+' W',cpuC:'4.0 GHz',cpuF:'1,120 rpm',thr:j(68,9)+'%',limit:'GPU is the limit',tip:'Lower the resolution',
+ cpu:j(44,8)+'%',cpuT:j(67,3)+' °C',cpuW:j(72,8)+' W',cpuC:'4.0 GHz',cpuF:'1,120 rpm',busiest:j(68,9)+'%',limit:'GPU is the limit',tip:'Lower the resolution',
  vram:'11.8',vramP:'74%',vramS:'11.8 GB',ram:'61%',ramS:'19.5 GB',lag:j(29,5)+'',lagS:'ms',batW:'22 W',batT:'2 h 10 m'};
  D.lowS='1% low '+D.low;D.under=fg>1?Math.round(real)+' rendered':'1% low '+D.low;D.realL=fg>1?Math.round(real)+' rendered':'';fill()}
 function fill(){document.querySelectorAll('[data-b]').forEach(e=>{const v=D[e.dataset.b];if(v!==undefined&&e.textContent!==String(v))e.textContent=v;if(e.dataset.b==='realL')e.style.display=v?'':'none'});
