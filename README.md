@@ -25,7 +25,7 @@ Shows how your game is running, with and without frame generation, and saves wha
 
 ## Status
 
-Planning. There is nothing to download yet. The first betas will be Windows programs built by hand and posted under
+Planning. There is nothing to download yet, but you can read [the plan](docs/plan.md). The first betas will be Windows programs built by hand and posted under
 [Releases](https://github.com/iammarxg/cornerman/releases).
 
 ## What it is meant to do

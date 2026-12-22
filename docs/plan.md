@@ -1,0 +1,131 @@
+# Plan
+
+Written 23 December 2026, before any code. "Checked" means it was read in the source or tried on one Windows 11 PC.
+"To prove" means it is a good bet that still needs a test in real games.
+
+## Why build it
+
+[CapFrameX](https://github.com/CXWorld/CapFrameX) is the closest thing that exists. Version 1.9.3 (15 December 2026) has a
+tile editor with 52 designs, recording and a hook-free mode. Where it leaves room:
+
+| | CapFrameX 1.9.3 | Cornerman |
+|---|---|---|
+| Download | 66 to 75 MB, plus the .NET 11 Desktop Runtime | One program, target under 10 MB |
+| How it draws | Inside the game by default, hook-free as a second choice | Never inside the game |
+| Upscaler and frame generation readings | [Need the in-game renderer](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3) | From outside, where the game allows it |
+| Made for | Reviewers and benchmarkers | Players first |
+| Systems | Windows | Windows, then Linux and handhelds, then macOS |
+| Small USB screens and phones | Not listed | Planned |
+
+Several small Rust overlays that don't inject have appeared since October 2026, such as
+[overlay-monitor](https://github.com/tienduc120/overlay-monitor). They show the approach works. None has a layout editor,
+frame generation readings and recording together.
+
+## How it works on Windows
+
+**Reading frames.** Windows already reports every frame a game presents. [PresentMon](https://github.com/GameTechDev/PresentMon)
+(MIT) turns those reports into frame times without touching the game.
+
+- Checked: PresentMon 2.6.1 captured frames without administrator rights from an account in the Performance Log Users group.
+  It used 1.6% of one CPU core and 13 MB over 20 seconds on the desktop. A game presents far more frames, so that needs its own test.
+- The installer asks for administrator approval once to add that permission. The portable version asks too, or runs without FPS.
+
+**Real and generated frames.** This differs by technology, and the overlay says so when it can't tell.
+
+| Technology | From outside the game | State |
+|---|---|---|
+| DLSS frame generation | [NVIDIA requires Reflex markers](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md) in every game that has it. The markers [carry a frame number](https://github.com/NVIDIA-RTX/Streamline/blob/main/source/plugins/sl.pcl/pclstats.h) that Windows lets other programs read, so counting them gives the rendered rate. | To prove |
+| XeSS frame generation, AMD AFMF | PresentMon [labels each frame](https://github.com/GameTechDev/PresentMon/releases/tag/v2.3.0) | To prove |
+| FSR frame generation | Labelled by [AMD's newer DX12 version](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/main/Kits/FidelityFX/docs/techniques/frame-interpolation-swap-chain.md). PresentMon's development code reads it, 2.6.1 doesn't yet. | To prove, newer games only |
+| NVIDIA Smooth Motion, Lossless Scaling | No reliable signal found | Show "can't tell" |
+
+**DLSS, FSR and XeSS upscaling.** The files a game has loaded show what it could use, not what is on. NVIDIA's driver also
+[reports DLSS state for a process](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h), including mode and scale, when the
+setting is overridden in the NVIDIA app. There is no general way to read the internal resolution from outside.
+
+**Drawing.** A small see-through window that clicks pass through, redrawn only when a number changes.
+
+- It can't appear over true exclusive fullscreen. Most modern games use borderless or optimized fullscreen, where it can.
+- To prove: any window over a game can make Windows compose the picture, which can add latency or stop variable refresh rate.
+  [Another project's test](https://github.com/tienduc120/overlay-monitor/blob/main/docs/adr/0016-overlay-presentation.md) saw no
+  difference but couldn't settle it. This is the first thing to measure. If it costs something, the overlay warns and offers
+  a second screen or recording only.
+
+**Anti-cheat.** Not loading code into the game removes the most common reason for trouble. No tool can promise more than that,
+because each game sets its own rules.
+
+## Sensors
+
+| Level | What you get | What it needs |
+|---|---|---|
+| Built in | FPS and frame times, CPU and GPU load, clocks, memory, VRAM, GPU temperature, power and fan (as far as the graphics driver reports them), network, disk, battery | Nothing extra |
+| Shared | CPU temperature and power, motherboard fans, voltages | HWiNFO, LibreHardwareMonitor or Afterburner already running |
+| Driver | The same without another program | The optional [PawnIO](https://github.com/namazso/PawnIO) driver, installed separately by the person |
+
+- Windows has no general way to read CPU temperature without a driver, so the overlay shows a dash and explains why.
+- Only what is on screen or being recorded is read, once a second by default. Slow sensors are read less often, on their own
+  thread, so one slow reading can't hold up the rest.
+- Checked: reading every GPU counter at once through Windows took 2.9 seconds for 789 entries. The app must ask only for the
+  game's own entries.
+
+## Overlay and editor
+
+[The mockup](mockup.html) shows the idea. Open it in a browser and turn on **Edit layout**.
+
+- **Sizes:** small, medium, large and wide. A bigger widget shows more, not just larger text.
+- **Placing:** free or snapped to a grid, with the mouse or arrow keys.
+- **Ready-made layouts:** Compact, Essentials, Everything, Game only, PC only, Graphs, Handheld and Side screen.
+- **For each game:** its own layout, colours and position, picked by the game's exe.
+- **Frame generation:** a filled block for the rendered frame and an outlined one for each generated frame.
+- **Clearer names than VODKA's:** "Rendered" for "real FPS", and "What's limiting FPS" with one suggestion. "Copied per frame",
+  "Windows budget" and "Pipelines" come from inside VODKA's own renderer, so no outside tool can show those for other games.
+
+## Recordings
+
+One JSON file for each session, small enough to paste into a chat with an AI assistant:
+
+1. `summary`: average, median, 1% low, 0.1% low, longest frame, number of stutters, what limited the frame rate and for how long.
+2. `system` and `game`: hardware, drivers, Windows build and settings, exe name and version, graphics API, resolution.
+3. `stutters`: when each happened, how long it took, and what CPU, GPU, VRAM, memory and disk were doing just before.
+4. `series`: one row a second, with units in the field names, such as `gpu_temp_c`.
+
+Every frame can go in a separate CSV file. User names, the PC's name and serial numbers are left out. A **Copy for AI** button
+puts the summary and stutters on the clipboard with a short explanation of the fields.
+
+**Always on, if wanted:** the last few minutes are kept in memory, so a shortcut can save a stutter that already happened.
+
+**Definitions.** 1% low is the average of the slowest 1% of frames, and it only appears after 1,000 frames (10,000 for 0.1%).
+A stutter is a frame that takes at least twice as long as the frames around it and at least 8 ms longer. Tools differ on
+these, so each file says which definition it used.
+
+## Other screens
+
+1. **Second monitors**, including the long 1920×480 ones: a full-screen layout.
+2. **Phones and tablets:** a page on the home network. Off by default, with a code to connect.
+3. **USB smart screens** (the 3.5" Turing type and similar): a new driver written from the protocol. The
+   [existing project](https://github.com/mathoudebine/turing-smart-screen-python) is GPL-3.0, so its code can't be copied here.
+4. **Homemade ESP32 displays:** the same data as JSON.
+
+## Other systems
+
+- **Linux:** a small Vulkan layer for frame times, which works on read-only systems such as SteamOS and Bazzite. Drawing depends
+  on the desktop: KDE and Hyprland allow overlays, GNOME doesn't.
+- **Steam Deck in Game Mode:** ordinary windows don't show over games, so it has to use the same route as MangoHud.
+- **macOS:** sensors and an overlay are possible, but Apple blocks reading another game's frame times. FPS would be approximate
+  or come from Apple's own display.
+
+## Order of work
+
+1. **Prove it.** Measure the overlay window and frame counting in real games: DLSS, FSR and XeSS frame generation, variable
+   refresh rate, and the cost next to Afterburner with RTSS. Decide the rest from the results.
+2. **First beta.** Overlay, ready-made layouts, frame generation, GPU and CPU basics, tray icon and shortcuts. Portable exe.
+3. **Editor and profiles.** Moving and resizing widgets, a layout for each game, installer.
+4. **Recordings.** JSON export, stutter list, a viewer, comparing two sessions.
+5. **More sensors and screens.** Shared sensors, PawnIO, side screens, phones, USB screens.
+6. **Linux and handhelds, then macOS.** Builds on GitHub Actions start here or earlier if wanted.
+
+## Limits to hold
+
+- Less than 1% of the whole CPU, under 60 MB of memory with the overlay showing, and no measurable change in average or 1% low FPS.
+- The settings window closes fully, so only the small overlay part runs during a game.
+- Rust with egui. The overlay is drawn directly with Windows, without egui, to keep it small.
