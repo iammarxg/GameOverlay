@@ -31,8 +31,8 @@ Planning. There is nothing to download yet, but you can read [the plan](docs/pla
 ## What it is meant to do
 
 - **Show real and generated frames apart.** One number for what reaches the screen, one for what the game rendered.
-- **Stay out of the game.** No code is loaded into the game and no driver is needed for the basics.
-- **Fit your screen.** Widgets come in small, medium, large and wide. Drag them freely or snap them to a grid, and save a layout for each game.
+- **Stay out of the game.** By default no code is loaded into the game, and no driver is needed for the basics.
+- **Fit your screen.** Widgets come in small, medium, large and wide. Drag them freely or snap them to a grid, and give each game its own layout or switch the overlay off there.
 - **Explain itself.** Plain names, and a line that says what is limiting the frame rate.
 - **Record and export.** A session becomes a JSON file with a summary, every stutter and what the PC was doing at the time. People and AI assistants can both read it.
 - **Work elsewhere too.** Handhelds, second screens and small USB displays, then Linux and macOS.

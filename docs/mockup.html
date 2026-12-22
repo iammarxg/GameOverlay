@@ -18,13 +18,14 @@ button[aria-pressed=true]{background:var(--secondary);color:var(--secondary-fore
 button:focus-visible,.w:focus-visible,input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .lbl{color:var(--muted-foreground);margin-right:6px}
 .grp{display:flex;align-items:center}
-.scene{position:relative;height:470px;border-radius:12px;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.scene{position:relative;height:582px;border-radius:12px;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .scene svg.world{position:absolute;inset:0;width:100%;height:100%}
 .scene.side{height:auto;aspect-ratio:4/1;min-height:158px;background:rgb(var(--ov-bg));border:7px solid #1b1c1f;border-radius:14px}
 .scene.side svg.world{display:none}
+.scene.off .w{display:none}
 .scene.side .w{background:none}
 .scene.edit.snap::after{content:"";position:absolute;inset:12px;pointer-events:none;background-image:radial-gradient(circle,#fff 1.2px,rgba(0,0,0,.45) 1.4px 2.3px,transparent 2.6px);background-size:calc(var(--u) + var(--g)) calc(var(--u) + var(--g));background-position:calc((var(--u) + var(--g))/-2 - 2px) calc((var(--u) + var(--g))/-2 - 2px)}
-.w{position:absolute;z-index:1;color:var(--ov-text);background:rgba(var(--ov-bg),var(--alpha));border-radius:10px;padding:7px 9px;font-family:Saira,var(--font-sans);font-variant-numeric:tabular-nums;font-size:12px;line-height:1.2;overflow:hidden;transition:left .22s cubic-bezier(.2,.9,.3,1.15),top .22s cubic-bezier(.2,.9,.3,1.15),width .22s ease-out,height .22s ease-out}
+.w{position:absolute;z-index:1;color:var(--ov-text);background:rgba(var(--ov-bg),var(--alpha));border-radius:10px;padding:6px 9px;font-family:Saira,var(--font-sans);font-variant-numeric:tabular-nums;font-size:12px;line-height:1.2;overflow:hidden;transition:left .22s cubic-bezier(.2,.9,.3,1.15),top .22s cubic-bezier(.2,.9,.3,1.15),width .22s ease-out,height .22s ease-out}
 .w.drag{transition:none;z-index:5;box-shadow:0 10px 28px rgba(0,0,0,.35)}
 .edit .w{cursor:grab}.edit .w.drag{cursor:grabbing}
 .edit .w.sel{box-shadow:0 0 0 2px var(--ov-accent)}
@@ -59,6 +60,7 @@ input[type=range]{width:96px;accent-color:var(--primary)}
 <div class="tray" id="tray"></div>
 <div class="bar" style="margin:10px 0 0">
   <div class="grp"><span class="lbl">Frame generation</span><div class="seg" id="fg" role="group" aria-label="Frame generation"></div></div>
+  <div class="grp"><span class="lbl">Overlay in this game</span><div class="seg" id="on" role="group" aria-label="Overlay in this game"></div></div>
   <div class="grp"><span class="lbl">Scene</span><div class="seg" id="light" role="group" aria-label="Scene"></div></div>
   <div class="grp" id="themes" role="group" aria-label="Colours"><span class="lbl">Colours</span></div>
   <label class="grp"><span class="lbl">Background</span><input type="range" id="alpha" min="0" max="100" value="82"></label>
@@ -68,7 +70,7 @@ input[type=range]{width:96px;accent-color:var(--primary)}
 const U=66,G=4,P=U+G,M=12,$=s=>document.querySelector(s),scene=$('#scene');
 const SIZE={S:[1,1],M:[2,1],L:[2,2],XL:[4,2]};
 const row=(n,k,c='')=>`<div class="r"><span class="n">${n}</span><b data-b="${k}" class="${c}"></b></div>`;
-const small=(n,k,s)=>`<div class="n">${n}</div><div class="big" style="font-size:25px;margin:3px 0 2px" data-b="${k}"></div><div class="n" data-b="${s}"></div>`;
+const small=(n,k,s)=>`<div class="n">${n}</div><div class="big" style="font-size:23px;margin:2px 0 1px" data-b="${k}"></div><div class="n" data-b="${s}"></div>`;
 const T={
  fps:{name:'FPS',S:()=>small('FPS','fps','lowS'),
   M:()=>`<div style="display:flex;align-items:baseline;gap:6px"><div class="big" style="font-size:38px;line-height:.86" data-b="fps"></div><div class="n">FPS</div></div><div style="display:flex;align-items:center;gap:7px;margin-top:5px;white-space:nowrap"><div data-cells style="flex:1"></div><div class="v" data-b="under"></div></div>`,
@@ -94,7 +96,8 @@ const T={
 const PRE={
  'Compact':[['line','B',0,0]],
  'Essentials':[['fps','M',0,0],['time','M',0,1],['gpu','S',0,2],['cpu','S',1,2]],
- 'Everything':[['fps','L',0,0],['time','L',0,2],['limit','M',0,4],['gpu','L',2,0],['cpu','L',2,2],['vram','M',2,4],['ram','S',0,5],['lag','S',1,5]],
+ 'Everything':[['fps','L',0,0],['time','M',0,2],['limit','M',0,3],['gpu','M',0,4],['cpu','M',0,5],['vram','M',0,6],['ram','S',0,7],['lag','S',1,7]],
+ 'Two columns':[['fps','L',0,0],['time','L',0,2],['limit','M',0,4],['gpu','L',2,0],['cpu','L',2,2],['vram','M',2,4],['ram','S',0,5],['lag','S',1,5]],
  'Game only':[['fps','L',0,0],['time','M',0,2],['limit','M',0,3],['lag','S',0,4]],
  'PC only':[['gpu','M',0,0],['cpu','M',0,1],['vram','M',0,2],['ram','S',0,3]],
  'Graphs':[['time','XL',0,0],['fps','M',0,2],['limit','M',2,2]],
@@ -154,6 +157,7 @@ let theme='Petrol',light='Dark';
 function themes(){const g=$('#themes');g.querySelectorAll('button').forEach(b=>b.remove());for(const k in TH){const b=document.createElement('button');b.className='sw';b.title=k;b.setAttribute('aria-label',k);b.style.setProperty('--bg',`rgb(${TH[k][0]})`);b.style.setProperty('--fg',TH[k][3]);b.setAttribute('aria-pressed',k===theme);b.onclick=()=>{theme=k;const s=document.documentElement.style,t=TH[k];s.setProperty('--ov-bg',t[0]);s.setProperty('--ov-text',t[1]);s.setProperty('--ov-muted',t[2]);s.setProperty('--ov-accent',t[3]);s.setProperty('--ov-bad',k==='Paper'?'#B3261E':'#FF9C94');s.setProperty('--ov-line',k==='Paper'?'rgba(18,41,46,.16)':'rgba(234,243,241,.16)');themes();graphs()};g.append(b)}}
 seg('#presets',Object.keys(PRE).map(k=>[k,k]),()=>preset,load);
 seg('#fg',[[1,'Off'],[2,'2x'],[3,'3x'],[4,'4x']],()=>fg,v=>{fg=v;numbers()});
+let shown=true;seg('#on',[[true,'On'],[false,'Off']],()=>shown,v=>{shown=v;scene.classList.toggle('off',!v)});
 seg('#light',[['Dark','Night'],['Bright','Snow']],()=>light,v=>{light=v;$('#world').innerHTML=WORLD[v]});
 $('#world').innerHTML=WORLD.Dark;$('#alpha').oninput=e=>document.documentElement.style.setProperty('--alpha',e.target.value/100);
 themes();numbers();load('Everything');seg('#presets',Object.keys(PRE).map(k=>[k,k]),()=>preset,load);graphs();

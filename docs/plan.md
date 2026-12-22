@@ -11,7 +11,7 @@ tile editor with 52 designs, recording and a hook-free mode. Where it leaves roo
 | | CapFrameX 1.9.3 | Cornerman |
 |---|---|---|
 | Download | 66 to 75 MB, plus the .NET 11 Desktop Runtime | One program, target under 10 MB |
-| How it draws | Inside the game by default, hook-free as a second choice | Never inside the game |
+| How it draws | Inside the game by default, hook-free as a second choice | From outside, with an optional in-game mode for old games |
 | Upscaler and frame generation readings | [Need the in-game renderer](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3) | From outside, where the game allows it |
 | Made for | Reviewers and benchmarkers | Players first |
 | Systems | Windows | Windows, then Linux and handhelds, then macOS |
@@ -51,8 +51,29 @@ setting is overridden in the NVIDIA app. There is no general way to read the int
   difference but couldn't settle it. This is the first thing to measure. If it costs something, the overlay warns and offers
   a second screen or recording only.
 
-**Anti-cheat.** Not loading code into the game removes the most common reason for trouble. No tool can promise more than that,
-because each game sets its own rules.
+## Anti-cheat and games run as administrator
+
+- The overlay doesn't load code into the game, read its memory or send it input, and the basics need no driver. That avoids
+  the usual reasons for trouble. No tool can promise more, because each game sets its own rules.
+- When an anti-cheat is running, the app skips every optional check that would open the game's process, and says which
+  readings are missing because of it. Easy Anti-Cheat, BattlEye, Vanguard, Ricochet and FACEIT each get a test before 1.0.
+- Checked: a normal program can still read the exe name of a program running as administrator, and still sees frames from
+  processes it isn't allowed to open. It can't see which files they loaded, so upscaler hints are missing there.
+- To prove: shortcuts and the overlay window over a game running as administrator.
+
+## Every game, old and new
+
+| Game | Reading frames | Showing the overlay |
+|---|---|---|
+| DirectX 9 to 12, Vulkan and OpenGL, windowed or borderless | From outside | From outside |
+| The same in true exclusive fullscreen | From outside | Not possible from outside |
+| DirectX 8 and older, DirectDraw | To prove | Usually exclusive fullscreen, so not from outside |
+
+Where it can't show from outside, there are three ways round it: borderless mode, a second screen or phone, or an optional
+**in-game mode** that draws inside the game as RTSS does. That mode is off by default, turned on game by game, and refuses to
+start when it finds an anti-cheat. It is meant for old offline games and comes late, because it is the riskiest part.
+
+Every game the app has seen is in a list with an on/off switch for the overlay and its own layout.
 
 ## Sensors
 
@@ -74,8 +95,9 @@ because each game sets its own rules.
 
 - **Sizes:** small, medium, large and wide. A bigger widget shows more, not just larger text.
 - **Placing:** free or snapped to a grid, with the mouse or arrow keys.
-- **Ready-made layouts:** Compact, Essentials, Everything, Game only, PC only, Graphs, Handheld and Side screen.
-- **For each game:** its own layout, colours and position, picked by the game's exe.
+- **Default:** one vertical column in the top left corner.
+- **Ready-made layouts:** Compact, Essentials, Everything, Two columns, Game only, PC only, Graphs, Handheld and Side screen.
+- **For each game:** an on/off switch, and its own layout, colours and position, picked by the game's exe.
 - **Frame generation:** a filled block for the rendered frame and an outlined one for each generated frame.
 - **Clearer names than VODKA's:** "Rendered" for "real FPS", and "What's limiting FPS" with one suggestion. "Copied per frame",
   "Windows budget" and "Pipelines" come from inside VODKA's own renderer, so no outside tool can show those for other games.
@@ -117,12 +139,13 @@ these, so each file says which definition it used.
 ## Order of work
 
 1. **Prove it.** Measure the overlay window and frame counting in real games: DLSS, FSR and XeSS frame generation, variable
-   refresh rate, and the cost next to Afterburner with RTSS. Decide the rest from the results.
+   refresh rate, a game run as administrator, an old DirectX 8 or 9 game, and the cost next to Afterburner with RTSS. Decide the rest from the results.
 2. **First beta.** Overlay, ready-made layouts, frame generation, GPU and CPU basics, tray icon and shortcuts. Portable exe.
 3. **Editor and profiles.** Moving and resizing widgets, a layout for each game, installer.
 4. **Recordings.** JSON export, stutter list, a viewer, comparing two sessions.
 5. **More sensors and screens.** Shared sensors, PawnIO, side screens, phones, USB screens.
-6. **Linux and handhelds, then macOS.** Builds on GitHub Actions start here or earlier if wanted.
+6. **In-game mode** for old games in exclusive fullscreen.
+7. **Linux and handhelds, then macOS.** Builds on GitHub Actions start here or earlier if wanted.
 
 ## Limits to hold
 
