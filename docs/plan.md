@@ -5,21 +5,26 @@ Written 23 December 2026, before any code. "Checked" means it was read in the so
 
 ## Why build it
 
-[CapFrameX](https://github.com/CXWorld/CapFrameX) is the closest thing that exists. Version 1.9.3 (15 December 2026) has a
-tile editor with 52 designs, recording and a hook-free mode. Where it leaves room:
+A light overlay that doesn't inject is no longer new. These come closest, all free and MIT licensed:
 
-| | CapFrameX 1.9.3 | Cornerman |
-|---|---|---|
-| Download | 66 to 75 MB, plus the .NET 11 Desktop Runtime | One program, target under 10 MB |
-| How it draws | Inside the game by default, hook-free as a second choice | From outside, with an optional in-game mode for old games |
-| Upscaler and frame generation readings | [Need the in-game renderer](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3) | From outside, where the game allows it |
-| Made for | Reviewers and benchmarkers | Players first |
-| Systems | Windows | Windows, then Linux and handhelds, then macOS |
-| Small USB screens and phones | Not listed | Planned |
+| | [CapFrameX](https://github.com/CXWorld/CapFrameX) 1.9.3 | [FastestMon](https://github.com/Ruventium/FastestMon) 1.5 | [FrameKit](https://github.com/N3EONN/FrameKit) |
+|---|---|---|---|
+| Made with | .NET 11, 66 to 75 MB | Rust, about 2 MB | Rust, about 27 MB |
+| Injects into games | By default, with a hook-free option | No | No |
+| Layout editor | Tiles, 52 designs | Drag seven blocks | Full canvas with layers and expressions |
+| Frame generation | [Only with its in-game renderer](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3) | XeSS and AFMF labels, estimates for the rest | Not mentioned |
+| Recording | JSON, deep analysis | CSV, comparing two runs | CSV with a summary |
+| Explains stutter | No, as far as we found | Names one of a few causes: heat, throttling, CPU or GPU limit | No, as far as we found |
+| Systems | Windows | Windows | Windows |
 
-Several small Rust overlays that don't inject have appeared since October 2026, such as
-[overlay-monitor](https://github.com/tienduc120/overlay-monitor). They show the approach works. None has a layout editor,
-frame generation readings and recording together.
+FastestMon and FrameKit are weeks old with almost no users yet, and they are moving fast. So Cornerman needs better reasons to exist:
+
+1. **It explains stutter further.** Shader compiling, VRAM, disk and memory as well as heat and load, how sure it is, and one
+   file to send to a friend, a forum or an AI assistant.
+2. **It is easy to read and arrange.** Widgets in fixed sizes like a phone's home screen, and plain names.
+3. **It goes beyond a Windows monitor.** Handhelds, Linux, phones and small USB screens.
+
+Where their MIT code solves a hard part, reuse it with credit instead of writing it again.
 
 ## How it works on Windows
 
@@ -34,7 +39,7 @@ frame generation readings and recording together.
 
 | Technology | From outside the game | State |
 |---|---|---|
-| DLSS frame generation | [NVIDIA requires Reflex markers](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md) in every game that has it. The markers [carry a frame number](https://github.com/NVIDIA-RTX/Streamline/blob/main/source/plugins/sl.pcl/pclstats.h) that Windows lets other programs read, so counting them gives the rendered rate. | To prove |
+| DLSS frame generation | [NVIDIA requires Reflex markers](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md) in every game that has it. The markers [carry a frame number](https://github.com/NVIDIA-RTX/Streamline/blob/main/source/plugins/sl.pcl/pclstats.h) that Windows lets other programs read, so counting them gives the rendered rate. FastestMon already [estimates it from these markers](https://github.com/Ruventium/FastestMon/blob/HEAD/docs/GUIDE.md). | To prove how exact it is |
 | XeSS frame generation, AMD AFMF | PresentMon [labels each frame](https://github.com/GameTechDev/PresentMon/releases/tag/v2.3.0) | To prove |
 | FSR frame generation | Labelled by [AMD's newer DX12 version](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/main/Kits/FidelityFX/docs/techniques/frame-interpolation-swap-chain.md). PresentMon's development code reads it, 2.6.1 doesn't yet. | To prove, newer games only |
 | NVIDIA Smooth Motion, Lossless Scaling | No reliable signal found | Show "can't tell" |
@@ -59,6 +64,7 @@ setting is overridden in the NVIDIA app. There is no general way to read the int
   readings are missing because of it. Easy Anti-Cheat, BattlEye, Vanguard, Ricochet and FACEIT each get a test before 1.0.
 - Checked: a normal program can still read the exe name of a program running as administrator, and still sees frames from
   processes it isn't allowed to open. It can't see which files they loaded, so upscaler hints are missing there.
+- Some games block this kind of frame reading. [PresentMon 2.5](https://github.com/GameTechDev/PresentMon/releases/tag/v2.5.0) added a way round it for certain titles.
 - To prove: shortcuts and the overlay window over a game running as administrator.
 
 ## Every game, old and new
@@ -73,21 +79,31 @@ Where it can't show from outside, there are three ways round it: borderless mode
 **in-game mode** that draws inside the game as RTSS does. That mode is off by default, turned on game by game, and refuses to
 start when it finds an anti-cheat. It is meant for old offline games and comes late, because it is the riskiest part.
 
+It would be a separate download. Vanguard [reportedly](https://www.windowsdigitals.com/vanguard-blocking-rivatuner-rtss-valorant-league/)
+warns or blocks when RTSS is merely running (one press report, no Riot statement found), so the main app shouldn't contain
+any code for drawing inside games.
+
 Every game the app has seen is in a list with an on/off switch for the overlay and its own layout.
 
 ## Sensors
 
 | Level | What you get | What it needs |
 |---|---|---|
-| Built in | FPS and frame times, CPU and GPU load, clocks, memory, VRAM, GPU temperature, power and fan (as far as the graphics driver reports them), network, disk, battery | Nothing extra |
-| Shared | CPU temperature and power, motherboard fans, voltages | HWiNFO, LibreHardwareMonitor or Afterburner already running |
-| Driver | The same without another program | The optional [PawnIO](https://github.com/namazso/PawnIO) driver, installed separately by the person |
+| Built in | CPU and GPU load, clocks and power, busiest thread, memory, VRAM, GPU temperature and fan, network, disk, battery | Nothing extra |
+| Frames | FPS, frame times, latency, shader compiling in DirectX 12 games | One administrator approval |
+| Shared | CPU temperature, motherboard fans, voltages | HWiNFO, LibreHardwareMonitor or Afterburner already running |
+| Driver | CPU temperature first, fans and voltages later | The optional [PawnIO](https://github.com/namazso/PawnIO) driver, installed separately by the person |
 
-- Windows has no general way to read CPU temperature without a driver, so the overlay shows a dash and explains why.
-- Only what is on screen or being recorded is read, once a second by default. Slow sensors are read less often, on their own
-  thread, so one slow reading can't hold up the rest.
-- Checked: reading every GPU counter at once through Windows took 2.9 seconds for 789 entries. The app must ask only for the
-  game's own entries.
+- **CPU power needs no driver** on recent Windows 11. Checked on one AMD processor, still to test on Intel.
+- **CPU temperature does.** Without it the overlay shows a dash and explains why.
+- **Not every card reports everything.** RTX 50 cards have no hotspot reading, and the one tested gave no memory temperature.
+- **A game's VRAM budget** can be read from outside, but needs a permission that protected games may refuse.
+- **Intel graphics:** Intel's own library is [not open source](https://github.com/intel/drivers.gpu.control-library), so use
+  Level Zero and what Windows reports.
+- Only what is on screen or being recorded is read, once a second by default, on its own thread.
+
+Checked on one idle PC: most readings take well under a millisecond, including all 804 GPU counters at once (0.7 ms). Two are
+slow. Finding the busiest thread takes 3 ms, so it runs once a second at most. NVIDIA's PCIe speed reading takes 31 ms, so it is left out.
 
 ## Overlay and editor
 
@@ -99,8 +115,9 @@ Every game the app has seen is in a list with an on/off switch for the overlay a
 - **Ready-made layouts:** Compact, Essentials, Everything, Two columns, Game only, PC only, Graphs, Handheld and Side screen.
 - **For each game:** an on/off switch, and its own layout, colours and position, picked by the game's exe.
 - **Frame generation:** a filled block for the rendered frame and an outlined one for each generated frame.
-- **Clearer names than VODKA's:** "Rendered" for "real FPS", and "What's limiting FPS" with one suggestion. "Copied per frame",
-  "Windows budget" and "Pipelines" come from inside VODKA's own renderer, so no outside tool can show those for other games.
+- **Clearer names than VODKA's:** "Rendered" for "real FPS", and "What's limiting FPS" with one suggestion. "Windows budget"
+  becomes "VRAM this game may use". "Copied per frame" and the pipeline count come from inside VODKA's own renderer, so an
+  outside tool can't show them for other games. It can show when a DirectX 12 game is compiling shaders.
 
 ## Recordings
 
@@ -108,10 +125,16 @@ One JSON file for each session, small enough to paste into a chat with an AI ass
 
 1. `summary`: average, median, 1% low, 0.1% low, longest frame, number of stutters, what limited the frame rate and for how long.
 2. `system` and `game`: hardware, drivers, Windows build and settings, exe name and version, graphics API, resolution.
-3. `stutters`: when each happened, how long it took, and what CPU, GPU, VRAM, memory and disk were doing just before.
+3. `stutters`: when each happened, how long it took, and what CPU, GPU, VRAM, memory, disk and shader compiling were doing
+   before and during it.
 4. `series`: one row a second, with units in the field names, such as `gpu_temp_c`.
 
-Every frame can go in a separate CSV file. User names, the PC's name and serial numbers are left out. A **Copy for AI** button
+It lists what happened at the same time and how sure it is, never a guess dressed up as the cause. A reading that wasn't
+available is `null`, not 0. Loading screens and switching windows are marked, so they don't count as stutter, and a shortcut
+marks "I felt it now".
+
+Every frame can go in a separate CSV file with PresentMon's column names, so other tools can open it. User names, the PC's name, serial
+numbers, addresses and window titles are left out. A **Copy for AI** button
 puts the summary and stutters on the clipboard with a short explanation of the fields.
 
 **Always on, if wanted:** the last few minutes are kept in memory, so a shortcut can save a stutter that already happened.
@@ -138,8 +161,9 @@ these, so each file says which definition it used.
 
 ## Order of work
 
-1. **Prove it.** Measure the overlay window and frame counting in real games: DLSS, FSR and XeSS frame generation, variable
-   refresh rate, a game run as administrator, an old DirectX 8 or 9 game, and the cost next to Afterburner with RTSS. Decide the rest from the results.
+1. **Prove it.** Try FastestMon and FrameKit in the same games first. Then measure the overlay window and
+   frame counting: DLSS, FSR and XeSS frame generation, variable refresh rate, a game run as administrator, an old DirectX 8 or 9
+   game, and the cost next to Afterburner with RTSS. Decide the rest from the results.
 2. **First beta.** Overlay, ready-made layouts, frame generation, GPU and CPU basics, tray icon and shortcuts. Portable exe.
 3. **Editor and profiles.** Moving and resizing widgets, a layout for each game, installer.
 4. **Recordings.** JSON export, stutter list, a viewer, comparing two sessions.
