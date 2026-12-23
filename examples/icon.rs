@@ -5,7 +5,7 @@ fn main() {
         let mut e = png::Encoder::new(&mut out, px, px);
         e.set_color(png::ColorType::Rgba);
         e.set_depth(png::BitDepth::Eight);
-        e.write_header().unwrap().write_image_data(&gameoverlay::logo::rgba(px)).unwrap();
+        e.write_header().unwrap().write_image_data(&misfire::logo::rgba(px)).unwrap();
         out
     };
     let sizes = [16u32, 20, 24, 32, 40, 48, 64, 128, 256];

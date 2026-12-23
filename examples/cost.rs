@@ -164,8 +164,8 @@ mod game {
 #[cfg(windows)]
 fn main() {
     use game::Game;
-    use gameoverlay::live::Pc;
-    use gameoverlay::win::sensors::{Part, Sensors};
+    use misfire::live::Pc;
+    use misfire::win::sensors::{Part, Sensors};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
     let args: Vec<String> = std::env::args().collect();
@@ -282,15 +282,8 @@ fn main() {
                     if options.is_empty() {
                         return;
                     }
-                    let base = [
-                        "--process_id",
-                        &pid,
-                        "--output_stdout",
-                        "--no_console_stats",
-                        "--session_name",
-                        "GameOverlay cost",
-                        "--stop_existing_session",
-                    ];
+                    let base =
+                        ["--process_id", &pid, "--output_stdout", "--no_console_stats", "--session_name", "Misfire cost", "--stop_existing_session"];
                     let null = std::process::Stdio::null;
                     let mut c = std::process::Command::new(&exe)
                         .args(base)
@@ -303,7 +296,7 @@ fn main() {
                         .unwrap();
                     let _ = end.recv();
                     let _ = std::process::Command::new("logman")
-                        .args(["stop", "GameOverlay cost", "-ets"])
+                        .args(["stop", "Misfire cost", "-ets"])
                         .stdout(null())
                         .creation_flags(0x0800_0000)
                         .status();
@@ -346,7 +339,7 @@ fn main() {
         "--output_stdout",
         "--no_console_stats",
         "--session_name",
-        "GameOverlay cost",
+        "Misfire cost",
         "--stop_existing_session",
         "--terminate_on_proc_exit",
     ];

@@ -45,8 +45,8 @@ pub enum Depth {
 impl Depth {
     fn session(self) -> &'static str {
         match self {
-            Depth::Game => "GameOverlay frames",
-            Depth::Screen => "GameOverlay screen",
+            Depth::Game => "Misfire frames",
+            Depth::Screen => "Misfire screen",
         }
     }
 }

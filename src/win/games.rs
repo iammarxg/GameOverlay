@@ -28,6 +28,7 @@ const NOT_GAMES: &[&str] = &[
     "lockapp",
     "logonui",
     "losslessscaling",
+    "misfire",
     "mpc-be64",
     "mpc-hc64",
     "mpv",
@@ -317,8 +318,16 @@ mod tests {
 
     #[test]
     fn everyday_programs_are_not_games() {
-        for p in ["chrome.exe", "VLC.exe", "EpicGamesLauncher.exe", "UnityCrashHandler64.exe", "GameOverlay.exe", "ShareX.exe", "vodka-launcher.exe"]
-        {
+        for p in [
+            "chrome.exe",
+            "VLC.exe",
+            "EpicGamesLauncher.exe",
+            "UnityCrashHandler64.exe",
+            "Misfire.exe",
+            "GameOverlay.exe",
+            "ShareX.exe",
+            "vodka-launcher.exe",
+        ] {
             assert!(never_a_game(p), "{p}");
         }
         assert_eq!(recognise(r"X:\none\steamapps\common\ShareX\ShareX.exe"), None, "it is on Steam too");
@@ -331,7 +340,7 @@ mod tests {
 
     #[test]
     fn anti_cheat_is_found_in_the_games_folder() {
-        let root = std::env::temp_dir().join(format!("gameoverlay-guard-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("misfire-guard-{}", std::process::id()));
         let bin = root.join("Game").join("bin").join("win64");
         std::fs::create_dir_all(&bin).unwrap();
         let exe = bin.join("game.exe").to_string_lossy().into_owned();

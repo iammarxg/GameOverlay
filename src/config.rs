@@ -202,7 +202,7 @@ pub fn machine_folder() -> PathBuf {
     base("LOCALAPPDATA").join(NAME)
 }
 
-/// A folder called "GameOverlay data" next to the program makes it portable: everything stays in there.
+/// A folder called "Misfire data" next to the program makes it portable: everything stays in there.
 fn portable_folder() -> Option<PathBuf> {
     let p = std::env::current_exe().ok()?.parent()?.join(format!("{NAME} data"));
     p.is_dir().then_some(p)
@@ -294,7 +294,7 @@ impl Turn {
     fn take() -> Turn {
         use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
         unsafe {
-            let h = CreateMutexW(std::ptr::null(), 0, crate::win::wide(r"Local\GameOverlay settings").as_ptr());
+            let h = CreateMutexW(std::ptr::null(), 0, crate::win::wide(r"Local\Misfire settings").as_ptr());
             // Better to risk losing one change than to hang.
             WaitForSingleObject(h, 1000);
             Turn(h)
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn saving_and_loading_gives_the_same_settings() {
-        let dir = std::env::temp_dir().join(format!("gameoverlay-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("misfire-test-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut c = Config { colours: Colours::Iris, scale: 1.5, ..Default::default() };
         c.games.insert("hl.exe".into(), GameChoice { name: "Half-Life".into(), show: false, ..Default::default() });
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn two_programs_can_change_settings_at_once() {
-        let dir = std::env::temp_dir().join(format!("gameoverlay-turns-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("misfire-turns-{}", std::process::id()));
         let path = dir.join("settings.json");
         std::thread::scope(|s| {
             for n in 0..4 {
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn both_programs_changes_are_kept() {
-        let dir = std::env::temp_dir().join(format!("gameoverlay-merge-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("misfire-merge-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut before = Config::default();
         before.games.insert("a.exe".into(), GameChoice::default());

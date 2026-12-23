@@ -6,7 +6,7 @@ use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_V
 use windows_sys::Win32::System::Memory::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_APP};
 
-pub const CLASS: &str = "GameOverlay background";
+pub const CLASS: &str = "Misfire background";
 /// Read the settings file again.
 pub const RELOAD: u32 = WM_APP + 1;
 pub const OPEN_SETTINGS: u32 = WM_APP + 2;
@@ -36,7 +36,7 @@ unsafe impl Send for Board {}
 
 impl Board {
     fn make(write: bool) -> Option<Board> {
-        let name = wide(r"Local\GameOverlay live");
+        let name = wide(r"Local\Misfire live");
         unsafe {
             let map = if write {
                 CreateFileMappingW(INVALID_HANDLE_VALUE, std::ptr::null(), PAGE_READWRITE, 0, SIZE as u32, name.as_ptr())

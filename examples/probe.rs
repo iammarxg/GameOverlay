@@ -1,7 +1,7 @@
 //! Prints what this PC reports, and what a program draws: `cargo run --example probe -- [process id] [seconds]`
 #[cfg(windows)]
 fn main() {
-    use gameoverlay::{
+    use misfire::{
         stats::{Stats, limit},
         win::{frames, markers, sensors},
     };
@@ -9,7 +9,7 @@ fn main() {
     let mut args = std::env::args().skip(1).map(|a| a.parse::<u32>().expect("numbers only"));
     let (pid, seconds) = (args.next().unwrap_or(0), args.next().unwrap_or(3));
     let mut s = sensors::Sensors::new();
-    let want = gameoverlay::reading::Set::EVERYTHING;
+    let want = misfire::reading::Set::EVERYTHING;
     s.read(pid, want);
     let mut feed = (pid != 0).then(|| frames::Feed::new(pid, Instant::now()));
     let marks = (pid != 0).then(|| markers::Markers::start(pid)).flatten();

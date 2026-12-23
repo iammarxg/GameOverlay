@@ -1,0 +1,62 @@
+name: Release
+
+# Pushing a tag such as v0.1.0-beta.1 builds the exe and puts it in a draft, with docs/releases/<tag>.md as its text.
+# Somebody tries that exe before the draft gets published. Started by hand, this only builds.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: python tools/release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Misfire
+          path: dist
+          if-no-files-found: error
+
+  # Apart from the build, so that nothing the build downloads can touch the release.
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Misfire
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/Misfire.exe
+      - run: |
+          text="docs/releases/$TAG.md"
+          title=$(head -n 1 "$text" | sed 's/^# //')
+          { tail -n +3 "$text"; printf '\nSHA-256 of `Misfire.exe`: `%s`\n' "$(sha256sum dist/Misfire.exe | cut -d ' ' -f 1)"; } > notes.md
+          early=""
+          case "$TAG" in *-*) early="--prerelease" ;; esac
+          gh release create "$TAG" dist/Misfire.exe dist/LICENCES.txt --draft --verify-tag $early --title "$title" --notes-file notes.md

@@ -12,6 +12,7 @@ fn main() -> windows::core::Result<()> {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::*;
     use windows::core::{Interface, w};
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 
     unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         unsafe {
@@ -45,7 +46,13 @@ fn main() -> windows::core::Result<()> {
             Some(module.into()),
             None,
         )?;
+        // Windows only lets the program in front hand over its place, so this one joins it for a moment.
+        let (front, me) = (GetWindowThreadProcessId(GetForegroundWindow(), None), GetCurrentThreadId());
+        let joined = front != 0 && front != me && AttachThreadInput(front, me, 1) != 0;
         let _ = SetForegroundWindow(hwnd);
+        if joined {
+            AttachThreadInput(front, me, 0);
+        }
         let mut r = RECT::default();
         GetClientRect(hwnd, &mut r)?;
         let desc = DXGI_SWAP_CHAIN_DESC {

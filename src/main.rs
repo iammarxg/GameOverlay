@@ -2,11 +2,11 @@
 
 #[cfg(windows)]
 fn main() {
-    use gameoverlay::win::{access, background, deep, ipc, say_error};
+    use misfire::win::{access, background, deep, ipc, say_error};
     let mut args = std::env::args().skip(1);
     let arg = args.next();
     let result = match arg.as_deref() {
-        Some("--settings") => gameoverlay::ui::run(),
+        Some("--settings") => misfire::ui::run(),
         Some("--allow-frames") => access::grant(&args.next().unwrap_or_default()),
         Some("--sensors") => deep::serve(),
         Some("--sensors-on") => deep::turn_on(),

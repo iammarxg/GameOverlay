@@ -21,7 +21,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn new() -> Overlay {
-        let class = wide("GameOverlay window");
+        let class = wide("Misfire window");
         unsafe {
             let module = GetModuleHandleW(std::ptr::null());
             let c = WNDCLASSW { lpfnWndProc: Some(DefWindowProcW), hInstance: module, lpszClassName: class.as_ptr(), ..Default::default() };

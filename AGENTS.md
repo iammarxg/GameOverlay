@@ -1,10 +1,10 @@
-# Working on GameOverlay
+# Working on Misfire
 
 A performance overlay for PC games: FPS with and without frame generation, frame times, latency, what limits the frame
 rate, and every sensor. Rust, one crate, one exe. Windows works today; Linux, handhelds, small screens and macOS follow.
 
-"GameOverlay" is a working title. What people see comes from `NAME` in `src/lib.rs`. The driver service, window classes and
-shared memory in `src/win` have the old name written out, so search for it when the name changes.
+What people see comes from `NAME` in `src/lib.rs`. The driver service, window classes and shared memory in `src/win` have the
+name written out. Until December 2026 the app was called GameOverlay, and the repository still is.
 
 ## Rules that decide everything else
 
@@ -28,12 +28,12 @@ shared memory in `src/win` have the old name written out, so search for it when 
 ## How it fits together
 
 ```
-GameOverlay.exe                    the overlay: tray icon, finding games, reading, drawing. No egui in memory.
+Misfire.exe                        the overlay: tray icon, finding games, reading, drawing. No egui in memory.
   ├─ PresentMon (embedded)         one per game being read, ends with it
   ├─ sensors thread                sleeps while nobody asks
-  └─ GameOverlay.exe --settings    the window, a process of its own
+  └─ Misfire.exe --settings        the window, a process of its own
 
-GameOverlaySensors                 optional Windows service (--sensors), runs only while a game is read
+MisfireSensors                     optional Windows service (--sensors), runs only while a game is read
 ```
 
 - The two processes share `settings.json`. The window writes it and sends `ipc::RELOAD`. While the window is open it
@@ -76,7 +76,8 @@ GameOverlaySensors                 optional Windows service (--sensors), runs on
 
 ```
 cargo build                       debug build
-cargo build --release             the real thing: target/release/gameoverlay.exe, takes minutes
+cargo build --release             the real thing: target/release/misfire.exe, takes minutes
+python tools/release.py           the one to publish: dist/Misfire.exe, usually built by GitHub
 cargo fmt
 cargo clippy --all-targets -- -D warnings
 cargo test --lib                  everything; no window appears and no game is needed
@@ -140,7 +141,7 @@ must change its meaning, raise `VERSION` and convert in `tidy`.
 - A game in exclusive fullscreen hides every window, the overlay too. The app says so once. A real solution is planned.
 - FACEIT refuses to start with PawnIO older than 2.1.0. The included one is 2.2.0.
 - An app started by an AI agent's tool ends when the agent's session does, without a trace. To leave a beta running for somebody,
-  start it through Windows: `Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = '"…\GameOverlay.exe"' }`.
+  start it through Windows: `Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = '"…\Misfire.exe"' }`.
 - `WM_ENDSESSION` also comes with a zero, when Windows isn't shutting down after all.
 - Release builds abort on panic, and nobody sees a message. Don't `unwrap` anything that comes from Windows or a file.
 
@@ -163,7 +164,10 @@ Destructive actions can be undone from the message that follows.
 - The repository is public. Keep names, e-mail addresses, folders and serial numbers of anybody's PC out of code, tests,
   pictures and commit messages. `research-notes/` and `dist/` are ignored on purpose.
 - Commit messages are one plain sentence about what changed for the user. Every push to `main` should pass the checks.
-- Betas are built by hand: build the release, copy it to `dist/GameOverlay.exe`, try it, then publish the exe with its
-  SHA-256. Publishing needs the owner's yes each time. GitHub builds releases later, not now.
+- GitHub builds what gets published. Write `docs/releases/v0.1.0-beta.1.md` (its first line becomes the title), then push a tag with
+  the same name. `release.yml` builds the exe and puts it in a draft. Download it from there, try it, and publish the draft.
+  Publishing needs the owner's yes each time.
+- `python tools/release.py` does the same build on your PC, into `dist/`. A plain `cargo build --release` isn't fit to publish: it
+  has your folders written inside and needs a Microsoft runtime that a fresh Windows lacks.
 - `third_party/` holds PresentMon and PawnIO as their makers released them. `third_party/README.md` lists versions and
   checksums; update both together.

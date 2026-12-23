@@ -1,5 +1,5 @@
 //! Draws every ready-made layout into PNG files: `cargo run --example pictures -- <folder>`
-use gameoverlay::{
+use misfire::{
     canvas::Fonts,
     cards,
     layout::{Layout, READY},

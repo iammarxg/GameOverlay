@@ -54,10 +54,13 @@ setting is overridden in the NVIDIA app. There is no general way to read the int
 **Drawing.** A small see-through window that clicks pass through, redrawn only when a number changes.
 
 - It can't appear over true exclusive fullscreen. Most modern games use borderless or optimized fullscreen, where it can.
-- To prove: any window over a game can make Windows compose the picture, which can add latency or stop variable refresh rate.
+- Any window over a game can make Windows compose the picture, which can add latency or stop variable refresh rate.
+  Checked on one PC (Windows 11, RTX 5070 Ti, one 1440p screen at 143 Hz) with `tools/measure_on_screen.py`: the game kept its direct way to the
+  screen, "Independent Flip", in 100% of frames with the overlay shown. The median frame took 3.61 ms with and without it, at 277 FPS, and the time from
+  handing a frame over to seeing it was 0.61 ms with the overlay and 0.67 ms without, which is within the noise. To prove: variable refresh rate, HDR,
+  two screens, older cards, Windows 10.
   [Another project's test](https://github.com/tienduc120/overlay-monitor/blob/main/docs/adr/0016-overlay-presentation.md) saw no
-  difference but couldn't settle it. This is the first thing to measure. If it costs something, the overlay warns and offers
-  a second screen or recording only.
+  difference either. Where it does cost something, the overlay should warn and offer a second screen or recording only.
 
 ## Anti-cheat and games run as administrator
 

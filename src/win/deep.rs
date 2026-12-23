@@ -16,9 +16,12 @@ use windows_sys::Win32::System::Memory::*;
 use windows_sys::Win32::System::Services::*;
 use windows_sys::Win32::System::Threading::*;
 
-const SERVICE: &str = "GameOverlaySensors";
-const BOARD: &str = r"Global\GameOverlay sensors";
-const WANTED: &str = r"Global\GameOverlay sensors wanted";
+const SERVICE: &str = "MisfireSensors";
+const FOLDER: &str = "Misfire sensors";
+/// What the service and its folder were called before the app had its name.
+const BEFORE: (&str, &str) = ("GameOverlaySensors", "GameOverlay sensors");
+const BOARD: &str = r"Global\Misfire sensors";
+const WANTED: &str = r"Global\Misfire sensors wanted";
 /// Changes whenever the numbers on the board do, so an old service isn't misread.
 const VERSION: u32 = 1;
 /// Nobody asked for this long, so the service ends itself.
@@ -340,7 +343,10 @@ impl Manager {
         (!h.is_null()).then_some(Manager(h))
     }
     fn service(&self, access: u32) -> Option<Manager> {
-        let h = unsafe { OpenServiceW(self.0, wide(SERVICE).as_ptr(), access) };
+        self.named(SERVICE, access)
+    }
+    fn named(&self, name: &str, access: u32) -> Option<Manager> {
+        let h = unsafe { OpenServiceW(self.0, wide(name).as_ptr(), access) };
         (!h.is_null()).then_some(Manager(h))
     }
 }
@@ -363,7 +369,7 @@ fn start() {
 // ---- Turning it on and off, as administrator ----
 
 /// A folder only administrators can change, so nothing else on the PC can swap the program the service runs.
-fn folder() -> Option<PathBuf> {
+fn folder(name: &str) -> Option<PathBuf> {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
     unsafe {
@@ -374,8 +380,25 @@ fn folder() -> Option<PathBuf> {
         let n = (0..).take_while(|n| *p.add(*n) != 0).count();
         let path = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
         CoTaskMemFree(p.cast());
-        Some(Path::new(&path).join("GameOverlay sensors"))
+        Some(Path::new(&path).join(name))
     }
+}
+
+/// Removes a service together with its program.
+fn take_away(m: &Manager, service: &str, dir: &str) -> Result<(), String> {
+    const DELETE: u32 = 0x0001_0000;
+    if let Some(s) = m.named(service, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE) {
+        stop_and_wait(&s);
+        if unsafe { DeleteService(s.0) } == 0 {
+            return Err(format!("Windows didn't remove the service (error {}).", unsafe { GetLastError() }));
+        }
+    }
+    if let Some(d) = folder(dir) {
+        let _ = std::fs::remove_file(d.join("sensors.exe"));
+        // Only goes away when nothing else is in it.
+        let _ = std::fs::remove_dir(d);
+    }
+    Ok(())
 }
 
 fn stop_and_wait(s: &Manager) {
@@ -400,7 +423,8 @@ pub fn turn_on() -> Result<(), String> {
     if let Some(s) = &old {
         stop_and_wait(s);
     }
-    let dir = folder().ok_or("Windows didn't say where programs go.")?;
+    let _ = take_away(&m, BEFORE.0, BEFORE.1);
+    let dir = folder(FOLDER).ok_or("Windows didn't say where programs go.")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let exe = dir.join("sensors.exe");
     std::env::current_exe().and_then(|me| std::fs::copy(me, &exe)).map_err(|e| format!("The sensor part couldn't be copied: {e}"))?;
@@ -420,7 +444,7 @@ pub fn turn_on() -> Result<(), String> {
     }
 
     let command = wide(&format!("\"{}\" --sensors", exe.display()));
-    let (none, title) = (std::ptr::null(), wide("GameOverlay sensors"));
+    let (none, title) = (std::ptr::null(), wide(FOLDER));
     let s = match old {
         Some(s) => {
             let same = SERVICE_NO_CHANGE;
@@ -444,7 +468,7 @@ pub fn turn_on() -> Result<(), String> {
         }
     };
     unsafe {
-        let mut about = wide("Reads the processor's temperature and the graphics card's hotspot for GameOverlay while a game runs.");
+        let mut about = wide("Reads the processor's temperature and the graphics card's hotspot for Misfire while a game runs.");
         let d = SERVICE_DESCRIPTIONW { lpDescription: about.as_mut_ptr() };
         ChangeServiceConfig2W(s.0, SERVICE_CONFIG_DESCRIPTION, (&raw const d).cast());
         // Of everything the system account may do, this is all it keeps.
@@ -466,20 +490,9 @@ pub fn turn_on() -> Result<(), String> {
 
 /// Takes the service away again. PawnIO stays, because other programs may be using it; Windows lists it under apps.
 pub fn turn_off() -> Result<(), String> {
-    const DELETE: u32 = 0x0001_0000;
     let m = Manager::open(SC_MANAGER_CONNECT).ok_or("This needs administrator rights.")?;
-    if let Some(s) = m.service(SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE) {
-        stop_and_wait(&s);
-        if unsafe { DeleteService(s.0) } == 0 {
-            return Err(format!("Windows didn't remove the service (error {}).", unsafe { GetLastError() }));
-        }
-    }
-    if let Some(d) = folder() {
-        let _ = std::fs::remove_file(d.join("sensors.exe"));
-        // Only goes away when nothing else is in it.
-        let _ = std::fs::remove_dir(d);
-    }
-    Ok(())
+    let _ = take_away(&m, BEFORE.0, BEFORE.1);
+    take_away(&m, SERVICE, FOLDER)
 }
 
 #[cfg(test)]

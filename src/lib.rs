@@ -12,5 +12,5 @@ pub mod ui;
 #[cfg(windows)]
 pub mod win;
 
-/// The app has no final name yet, so it is written in one place.
-pub const NAME: &str = "GameOverlay";
+/// What people see everywhere in the app.
+pub const NAME: &str = "Misfire";

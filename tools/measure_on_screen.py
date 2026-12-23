@@ -1,6 +1,6 @@
-"""What the overlay window does to a fullscreen game. Takes the whole screen for about a minute.
+"""What the overlay window does to a fullscreen game. Takes the whole screen for about a minute and a half.
 
-    cargo build --release --bin gameoverlay --example testgame
+    cargo build --release --bin misfire --example testgame
     python tools/measure_on_screen.py
 
 Runs the test game with and without the overlay, in turns, and compares how Windows showed the frames, how long they
@@ -17,13 +17,13 @@ import subprocess
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = ROOT / "target/release/gameoverlay.exe"
+APP = ROOT / "target/release/misfire.exe"
 GAME = ROOT / "target/release/examples/testgame.exe"
 PRESENTMON = next((ROOT / "third_party/presentmon").glob("*.exe"))
 HIDDEN = subprocess.CREATE_NO_WINDOW
-SECONDS = 8
+SECONDS = 12
 # Next to the measured exe, so the settings somebody really uses stay as they are.
-SETTINGS = ROOT / "target/release/GameOverlay data/settings.json"
+SETTINGS = ROOT / "target/release/Misfire data/settings.json"
 
 
 def switched_on() -> None:
@@ -38,7 +38,7 @@ def seen() -> tuple[bool, bool]:
     u = ctypes.windll.user32
     u.GetForegroundWindow.restype = u.FindWindowW.restype = ctypes.c_void_p
     front = u.GetForegroundWindow() == u.FindWindowW("testgame", None)
-    overlay = u.FindWindowW("GameOverlay window", None)
+    overlay = u.FindWindowW("Misfire window", None)
     return front, bool(overlay and u.IsWindowVisible(ctypes.c_void_p(overlay)))
 
 
@@ -54,7 +54,7 @@ def round_of(ms: float, overlay: bool) -> list[dict]:
         print(f"This round doesn't count: the game {'is' if front else 'is not'} in front, the overlay {'shows' if shows else 'is hidden'}")
         front = False
     command = [PRESENTMON, "--process_id", str(game.pid), "--output_stdout", "--no_console_stats", "--no_track_gpu", "--no_track_input"]
-    command += ["--session_name", "GameOverlay measuring", "--stop_existing_session", "--timed", str(SECONDS - 4), "--terminate_after_timed"]
+    command += ["--session_name", "Misfire measuring", "--stop_existing_session", "--timed", str(SECONDS - 4), "--terminate_after_timed"]
     out = subprocess.run(command, capture_output=True, creationflags=HIDDEN).stdout.decode("utf-8", "replace")
     game.wait()
     if overlay:

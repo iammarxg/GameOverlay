@@ -2,7 +2,7 @@
 
 <img src="docs/img/logo.svg" width="72" alt="">
 
-# GameOverlay
+# Misfire
 
 **A light performance overlay for PC games**
 
@@ -27,8 +27,8 @@ Shows how your game is running, with and without frame generation, and saves wha
 
 ## Status
 
-First beta for Windows 10 and 11, 64-bit. "GameOverlay" is a working title until it has a real name.
-Betas are built by hand and posted under [Releases](https://github.com/iammarxg/GameOverlay/releases).
+First beta for Windows 10 and 11, 64-bit.
+GitHub builds every release from this code and posts it under [Releases](https://github.com/iammarxg/GameOverlay/releases).
 
 | Works now | Not yet |
 |---|---|
@@ -43,14 +43,17 @@ Tested on one PC so far, with an NVIDIA card. The AMD and Intel parts follow the
 
 ## Using it
 
-1. Start `GameOverlay.exe`. The settings window opens and an icon appears next to the clock.
+1. Start `Misfire.exe`. The settings window opens and an icon appears next to the clock. The app isn't signed yet, so Windows may warn you the
+   first time: choose **More info**, then **Run anyway**.
 2. Start a game and press **Ctrl + Shift + O**. The overlay stays off everywhere else, and remembers the games you switched it on in.
 3. **Ctrl + Shift + L** switches to the next layout.
+
+Closing the window leaves the overlay running. To end it, right-click its icon next to the clock and choose **Quit**.
 
 Games from Steam, Epic, GOG, Xbox and the like appear under **Games** once you've played them, switched off. The shortcut also works in
 anything that isn't listed. If you want the overlay in every new game, there is a switch for that in Settings.
 
-Settings are kept in `%LOCALAPPDATA%\GameOverlay`. For a portable copy, make a folder called `GameOverlay data` next to the exe.
+Settings are kept in `%APPDATA%\Misfire`. For a portable copy, make a folder called `Misfire data` next to the exe.
 
 ## What it does to your games
 
@@ -60,7 +63,9 @@ Every reading was measured on its own, against doing nothing, with `examples/cos
 - No sensor changed frame times by a measurable amount: all within 0.06 ms at 4.2 ms a frame.
 - PresentMon can also follow the graphics card's work. Switching that on froze the test game for 20 to 44 ms every time, so this app never does.
 - Reading frames added at most 0.02 ms a frame, at about 1,000 FPS.
-- Not measured yet: the driver part, AMD and Intel cards, and whether the overlay window changes latency or variable refresh rate in fullscreen games.
+- The overlay on top of a borderless fullscreen test game changed nothing measurable. Windows kept sending the game's picture straight to the screen
+  in every frame, and the median frame took 3.61 ms both with and without the overlay. `tools/measure_on_screen.py` repeats this on your PC.
+- Not measured yet: the driver part, AMD and Intel cards, variable refresh rate, HDR, and more than one screen.
 
 ## Sensors
 
@@ -70,6 +75,8 @@ a driver, so they are off until you turn them on in settings. That uses the sign
 ## Building
 
 Needs [Rust](https://rustup.rs) on Windows: `cargo build --release`. Tests: `cargo test`.
+
+To check that a downloaded exe was built here and not changed since: `gh attestation verify Misfire.exe --repo iammarxg/GameOverlay`.
 
 [The plan](docs/plan.md) says where this is going, and [AGENTS.md](AGENTS.md) how the code works and what to watch out for.
 

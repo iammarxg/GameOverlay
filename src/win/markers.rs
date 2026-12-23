@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use windows_sys::Win32::System::Diagnostics::Etw::*;
 use windows_sys::core::GUID;
 
-const SESSION: &str = "GameOverlay markers";
+const SESSION: &str = "Misfire markers";
 /// "PCLStatsTraceLoggingProvider".
 const PROVIDER: GUID = GUID::from_u128(0x0d216f06_82a6_4d49_bc4f_8f38ae56efab);
 const TICKS_PER_SECOND: i64 = 10_000_000;
