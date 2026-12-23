@@ -159,7 +159,9 @@ unsafe extern "system" fn on_message(hwnd: HWND, m: u32, w: WPARAM, l: LPARAM) -
             b.listening = Some(Instant::now() + Duration::from_secs(4));
             b.tick();
         }),
-        ipc::QUIT | WM_ENDSESSION => unsafe { PostQuitMessage(0) },
+        ipc::QUIT => unsafe { PostQuitMessage(0) },
+        // Also sent, with a zero, when another program stopped Windows from shutting down.
+        WM_ENDSESSION if w != 0 => unsafe { PostQuitMessage(0) },
         WM_HOTKEY => with(|b| b.key(w as i32)),
         ipc::TRAY => match (l & 0xFFFF) as u32 {
             WM_CONTEXTMENU => {

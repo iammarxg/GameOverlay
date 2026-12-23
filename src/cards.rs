@@ -336,7 +336,13 @@ impl Card<'_, '_> {
         self.write(self.right(), y, o.name(first, first.name()), Face::Regular, SMALL, muted, Align::Right, self.width() - w - 5.0);
         let x = self.left();
         match self.generation() {
-            Some(g) if shown.contains(&Reading::Rendered) => self.blocks(x, self.r.y + 60.0 - up, self.width(), 6.5, g),
+            Some(g) if shown.contains(&Reading::Rendered) => {
+                // Without words nobody could know what the blocks stand for.
+                let t = format!("{}x frame gen", g.factor());
+                let (y, high) = (60.0 - up, Fonts::cap(SMALL));
+                let tw = self.write(self.right(), y + (6.5 - high) / 2.0, &t, Face::Regular, SMALL, muted, Align::Right, 80.0);
+                self.blocks(x, self.r.y + y, self.width() - tw - 7.0, 6.5, g);
+            }
             _ => self.c.fill(Rect::new(x, self.r.y + 62.5 - up, self.width(), 1.0), 0.0, with_alpha(self.look.text, 0.16)),
         }
         self.rows(76.0 - if full { up + 2.0 } else { 0.0 }, &shown[1..], Reading::name);

@@ -139,6 +139,9 @@ must change its meaning, raise `VERSION` and convert in `tidy`.
 - `RegisterHotKey` fails when another program has the keys. The app says so and goes on.
 - A game in exclusive fullscreen hides every window, the overlay too. The app says so once. A real solution is planned.
 - FACEIT refuses to start with PawnIO older than 2.1.0. The included one is 2.2.0.
+- An app started by an AI agent's tool ends when the agent's session does, without a trace. To leave a beta running for somebody,
+  start it through Windows: `Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = '"…\GameOverlay.exe"' }`.
+- `WM_ENDSESSION` also comes with a zero, when Windows isn't shutting down after all.
 - Release builds abort on panic, and nobody sees a message. Don't `unwrap` anything that comes from Windows or a file.
 
 ## Style

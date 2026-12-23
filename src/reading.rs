@@ -290,7 +290,7 @@ impl Reading {
         use Reading::*;
         match self {
             Fps => "Every frame that reaches the screen, generated ones too",
-            Rendered => "Only the frames the game drew itself. Shows with frame generation",
+            Rendered => "Drawn by the game itself, the filled block. Hollow blocks are generated frames",
             Average => "Over the same stretch of time as the lows",
             Low1 => "The slowest 1 in 100 frames",
             Low01 => "The slowest 1 in 1,000 frames",
