@@ -92,6 +92,8 @@ pub struct Canvas<'a> {
     pub fonts: &'a mut Fonts,
     /// Screen pixels for each layout unit.
     pub scale: f32,
+    /// Drawn around letters so they can be read on anything.
+    pub edge: Option<Rgba>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -104,7 +106,7 @@ pub enum Align {
 impl<'a> Canvas<'a> {
     pub fn new(fonts: &'a mut Fonts, width: f32, height: f32, scale: f32) -> Canvas<'a> {
         let px = |v: f32| ((v * scale).ceil() as u32).clamp(1, 8192);
-        Canvas { pix: Pixmap::new(px(width), px(height)).expect("size is never zero"), fonts, scale }
+        Canvas { pix: Pixmap::new(px(width), px(height)).expect("size is never zero"), fonts, scale, edge: None }
     }
 
     fn paint(c: Rgba) -> Paint<'static> {
@@ -197,10 +199,21 @@ impl<'a> Canvas<'a> {
             Align::Right => x - width,
             Align::Centre => x - width / 2.0,
         };
+        let base = ((y + Fonts::cap(size)) * self.scale).round() as i32;
+        if let Some(e) = self.edge {
+            let d = (self.scale * 0.9).round().max(1.0) as i32;
+            for (dx, dy) in [(-d, -d), (d, -d), (-d, d), (d, d)] {
+                self.letters(x * self.scale + dx as f32, base + dy, text, face, size, e);
+            }
+        }
+        self.letters(x * self.scale, base, text, face, size, c);
+        width
+    }
+
+    /// `at` and `base` are in screen pixels.
+    fn letters(&mut self, mut at: f32, base: i32, text: &str, face: Face, size: f32, c: Rgba) {
         let real = size * self.scale;
         let scale = self.fonts.px(face, real);
-        let base = ((y + Fonts::cap(size)) * self.scale).round() as i32;
-        let mut at = x * self.scale;
         for ch in text.chars() {
             let f = self.fonts.face(face);
             let id = f.glyph_id(ch);
@@ -218,7 +231,6 @@ impl<'a> Canvas<'a> {
             Self::stamp(&mut self.pix, g, at.floor() as i32, base, c);
             at += self.fonts.face(face).as_scaled(scale).h_advance(id);
         }
-        width
     }
 
     fn draw_glyph(f: &FontRef, id: GlyphId, scale: PxScale, shift: f32) -> Glyph {

@@ -4,7 +4,9 @@ use super::gpu::{Amd, Card};
 use super::pdh::{Counter, Query};
 use super::process::Snapshot;
 use super::{from_wide, function, system_library, wide};
+use crate::layout::Kind;
 use crate::live::Pc;
+use crate::reading::{Reading, Set};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::time::Instant;
@@ -25,13 +27,6 @@ pub struct Sensors {
     names: (Option<String>, Option<String>),
     round: u32,
     last: Pc,
-}
-
-/// Which readings are worth taking right now.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Want {
-    /// The game's busiest thread takes about 3 ms to find, everything else far less.
-    pub busiest_thread: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -73,6 +68,31 @@ impl Part {
         Part::Shared,
         Part::BusiestThread,
     ];
+
+    /// Whether anything that is shown comes from here. What limits the frame rate needs a few readings of its own.
+    fn needed(self, shown: Set) -> bool {
+        use Reading::*;
+        let limit = shown.has(Limit);
+        match self {
+            Part::CpuLoad => limit || shown.has(CpuLoad),
+            Part::Memory => shown.any(&[RamUsed, RamShare]),
+            Part::Battery => shown.any(&[Reading::Battery, BatteryTime, BatteryPower]),
+            Part::GpuTemp => shown.has(GpuTemp),
+            Part::GpuPower => shown.has(GpuPower),
+            Part::GpuLoad => limit || shown.has(GpuLoad),
+            Part::GpuClocks => shown.any(&[GpuClock, GpuMemoryClock]),
+            Part::GpuFan => shown.has(GpuFan),
+            Part::GpuVram => shown.any(&[VramUsed, VramShare, VramGame]),
+            Part::GpuHeldBack => shown.has(GpuHeldBack),
+            Part::GpuChips => shown.any(&[GpuHotspot, GpuMemoryTemp]),
+            Part::Deep => shown.any(&[CpuTemp, GpuHotspot]),
+            Part::BusiestThread => limit || shown.has(CpuBusiest),
+            // These give several readings at once.
+            Part::Counters => limit || shown.any(&[CpuPower, CpuClock, VramGame, VramUsed, VramShare, GpuLoad]),
+            Part::GpuOthers => limit || Reading::ALL.iter().any(|r| shown.has(*r) && matches!(r.home(), Kind::Gpu | Kind::Vram)),
+            Part::Shared => true,
+        }
+    }
 }
 
 impl Default for Sensors {
@@ -101,15 +121,15 @@ impl Sensors {
         }
     }
 
-    /// `pid` is the game's, 0 for none.
-    pub fn read(&mut self, pid: u32, want: Want) -> Pc {
+    /// `pid` is the game's, 0 for none. Only what is shown gets read.
+    pub fn read(&mut self, pid: u32, shown: Set) -> Pc {
         let mut p = Pc { gpu_name: self.names.0.clone(), cpu_name: self.names.1.clone(), ..Default::default() };
         let rest = |every: u32| !self.round.is_multiple_of(every);
         let (rest2, rest3) = (rest(2), rest(3));
         for part in Part::ALL {
             // What takes longest to read and changes slowly is read less often.
             match part {
-                Part::BusiestThread if !want.busiest_thread => {}
+                p if !p.needed(shown) => {}
                 Part::BusiestThread if rest3 && self.last.cpu_busiest.is_some() => p.cpu_busiest = self.last.cpu_busiest,
                 Part::GpuFan if rest2 => (p.gpu_fan_percent, p.gpu_fan_rpm) = (self.last.gpu_fan_percent, self.last.gpu_fan_rpm),
                 Part::GpuChips if rest2 => (p.gpu_memory_temp, p.gpu_hotspot) = (self.last.gpu_memory_temp, self.last.gpu_hotspot),
@@ -716,9 +736,9 @@ mod tests {
     #[test]
     fn this_pc_reports_the_basics() {
         let mut s = Sensors::new();
-        s.read(std::process::id(), Want { busiest_thread: true });
+        s.read(std::process::id(), Set::EVERYTHING);
         std::thread::sleep(std::time::Duration::from_millis(300));
-        let p = s.read(std::process::id(), Want { busiest_thread: true });
+        let p = s.read(std::process::id(), Set::EVERYTHING);
         let used = p.ram_used.unwrap();
         assert!(used > 0.1 && used < p.ram_total.unwrap());
         assert!((0.0..=100.0).contains(&p.cpu_load.unwrap()));

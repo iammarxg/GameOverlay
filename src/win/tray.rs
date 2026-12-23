@@ -84,14 +84,12 @@ impl Drop for Tray {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
     Toggle,
-    ToggleGame,
     Layout(usize),
     Settings,
     Quit,
 }
 
 pub struct Menu<'a> {
-    pub shown: bool,
     /// The game running now and whether the overlay shows in it.
     pub game: Option<(&'a str, bool)>,
     pub layouts: &'a [String],
@@ -109,10 +107,10 @@ pub fn menu(hwnd: HWND, m: &Menu) -> Option<Choice> {
         add(menu, MF_STRING, 4, "Open settings");
         SetMenuDefaultItem(menu, 4, 0);
         add(menu, MF_SEPARATOR, 0, "");
-        add(menu, tick(m.shown), 1, "Show the overlay");
-        if let Some((name, on)) = m.game {
-            add(menu, tick(on), 2, &format!("Show it in {name}"));
-        }
+        match m.game {
+            Some((name, on)) => add(menu, tick(on), 1, &format!("Show in {name}")),
+            None => add(menu, MF_STRING | MF_GRAYED, 0, "No game running"),
+        };
         for (i, l) in m.layouts.iter().enumerate() {
             add(layouts, tick(l == m.current), FIRST_LAYOUT + i, l);
         }
@@ -128,7 +126,6 @@ pub fn menu(hwnd: HWND, m: &Menu) -> Option<Choice> {
         DestroyMenu(menu);
         Some(match id as usize {
             1 => Choice::Toggle,
-            2 => Choice::ToggleGame,
             4 => Choice::Settings,
             5 => Choice::Quit,
             n if n >= FIRST_LAYOUT => Choice::Layout(n - FIRST_LAYOUT),

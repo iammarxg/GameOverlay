@@ -1,5 +1,6 @@
 //! The settings window. It runs as a program of its own, so none of it stays in memory while playing.
 mod app;
+mod customize;
 mod editor;
 mod scene;
 mod theme;

@@ -2,16 +2,18 @@
 //! look at and never loads the settings window's code, which keeps it small.
 use super::frames::{self, Feed, State};
 use super::process::{self, Alive, Snapshot};
-use super::sensors::{Sensors, Want};
+use super::sensors::Sensors;
 use super::window::{Front, Overlay, front, refresh_rate};
 use super::{games, ipc, keys, markers::Markers, tray, wide};
 use crate::canvas::Fonts;
 use crate::cards::{Options, arrange, draw};
 use crate::config::{self, Config, GameChoice};
-use crate::layout::{Kind, Layout, Part, Size};
+use crate::layout::{Kind, Layout, Size};
 use crate::live::{FramesState, Game, Live, Pc};
+use crate::reading::{Reading, Set, Units};
 use crate::stats::{Stats, limit};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::{Arc, Condvar, Mutex};
@@ -62,6 +64,7 @@ struct Background {
     /// The settings window wants numbers until then.
     listening: Option<Instant>,
     game: Option<Watched>,
+    not_a_game: HashSet<String>,
     snapshot: Snapshot,
     settings: Option<Child>,
     taskbar_restarted: u32,
@@ -94,6 +97,7 @@ pub fn run(open_settings: bool) -> Result<(), String> {
             board: None,
             listening: None,
             game: None,
+            not_a_game: HashSet::new(),
             snapshot: Snapshot::default(),
             settings: None,
             taskbar_restarted: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
@@ -162,9 +166,9 @@ unsafe extern "system" fn on_message(hwnd: HWND, m: u32, w: WPARAM, l: LPARAM) -
                 let mut ask = None;
                 with(|b| ask = Some(b.menu()));
                 // The menu runs its own message loop, so nothing may be borrowed while it is open.
-                if let Some((shown, game, layouts, current)) = ask {
+                if let Some((game, layouts, current)) = ask {
                     let game = game.as_ref().map(|(n, on)| (n.as_str(), *on));
-                    let choice = tray::menu(hwnd, &tray::Menu { shown, game, layouts: &layouts, current: &current });
+                    let choice = tray::menu(hwnd, &tray::Menu { game, layouts: &layouts, current: &current });
                     with(|b| b.chosen(choice, &layouts));
                 }
             }
@@ -185,7 +189,7 @@ unsafe extern "system" fn on_message(hwnd: HWND, m: u32, w: WPARAM, l: LPARAM) -
 
 const NIN_SELECT: u32 = WM_USER;
 
-type MenuState = (bool, Option<(String, bool)>, Vec<String>, String);
+type MenuState = (Option<(String, bool)>, Vec<String>, String);
 
 impl Background {
     /// Takes over changed settings.
@@ -229,45 +233,46 @@ impl Background {
         }
     }
 
-    /// The shortcut also works in a program that wasn't taken for a game: pressing it there adds the program.
+    /// Switches the overlay on or off in the program in front. One that wasn't taken for a game gets added.
     fn toggle(&mut self) {
-        if self.game.as_ref().is_none_or(|g| !g.front)
-            && let Some(f) = front()
-            && let Some(path) = process::path(f.pid)
-            && f.pid != std::process::id()
-            && !games::never_a_game(process::exe_name(&path))
-        {
-            let exe = process::exe_name(&path).to_lowercase();
-            let name = games::from_store(&path).unwrap_or_else(|| games::name_from_file(&path));
+        let path = front().filter(|f| f.pid != std::process::id()).and_then(|f| process::path(f.pid));
+        let exe = |path: &str| process::exe_name(path).to_lowercase();
+        if let Some(path) = path.filter(|p| self.config.games.contains_key(&exe(p)) || !games::never_a_game(process::exe_name(p))) {
+            let exe = exe(&path);
+            let name =
+                if self.config.games.contains_key(&exe) { None } else { games::from_store(&path).or_else(|| Some(games::name_from_file(&path))) };
             self.change(|c| {
-                c.show = true;
-                c.games.insert(exe, GameChoice { name, path, played: now(), ..Default::default() });
+                let g = c.games.entry(exe).or_default();
+                if let Some(name) = name {
+                    (g.name, g.path, g.played) = (name, path, now());
+                }
+                g.show = !g.show;
             });
-            return;
+        } else if self.game.is_some() {
+            self.toggle_game();
+        } else {
+            let t = format!("Press {} again while a game is in front.", self.config.keys.toggle.replace('+', " + "));
+            self.tray.say("No game to show the overlay in", &t);
         }
-        let on = !self.config.show;
-        self.change(|c| c.show = on);
+    }
+
+    fn toggle_game(&mut self) {
+        if let Some(exe) = self.game.as_ref().map(|g| g.exe.clone()) {
+            self.change(|c| {
+                let g = c.games.entry(exe).or_default();
+                g.show = !g.show;
+            });
+        }
     }
 
     fn menu(&mut self) -> MenuState {
-        let game = self.game.as_ref().map(|g| (g.name.clone(), self.config.games.get(&g.exe).is_none_or(|c| c.show)));
-        (self.config.show, game, self.config.layout_names(), self.config.layout.clone())
+        let game = self.game.as_ref().map(|g| (g.name.clone(), self.config.shows_in(&g.exe)));
+        (game, self.config.layout_names(), self.config.layout.clone())
     }
 
     fn chosen(&mut self, c: Option<tray::Choice>, layouts: &[String]) {
         match c {
-            Some(tray::Choice::Toggle) => {
-                let on = !self.config.show;
-                self.change(|c| c.show = on);
-            }
-            Some(tray::Choice::ToggleGame) => {
-                if let Some(exe) = self.game.as_ref().map(|g| g.exe.clone()) {
-                    self.change(|c| {
-                        let g = c.games.entry(exe).or_default();
-                        g.show = !g.show;
-                    });
-                }
-            }
+            Some(tray::Choice::Toggle) => self.toggle_game(),
             Some(tray::Choice::Layout(i)) => {
                 if let Some(n) = layouts.get(i).cloned() {
                     self.change(|c| c.layout = n);
@@ -319,12 +324,13 @@ impl Background {
 
         if shows || listening {
             let pid = self.game.as_ref().map_or(0, |g| g.pid);
-            let thread = pid != 0 && (listening || layout.as_ref().is_some_and(needs_thread));
-            self.sensors.ask(Some((pid, Want { busiest_thread: thread })));
+            // The settings window can show anything. A game only gets what its layout has.
+            let wanted = if listening { Set::EVERYTHING } else { layout.as_ref().map(Layout::readings).unwrap_or_default() };
+            self.sensors.ask(Some((pid, wanted)));
         } else {
             self.sensors.ask(None);
         }
-        let latency = shows && layout.as_ref().is_some_and(|l| l.shows(Kind::Latency) || l.has_part(Part::Latency));
+        let latency = shows && layout.as_ref().is_some_and(|l| l.has(Reading::Latency));
         let live = self.collect(latency);
         if listening {
             if self.board.is_none() {
@@ -377,22 +383,23 @@ impl Background {
         }
         let Some(path) = process::path(f.pid) else { return };
         let exe = process::exe_name(&path).to_lowercase();
-        let known = self.config.games.contains_key(&exe);
-        if !known && games::never_a_game(&exe) {
-            return;
-        }
-        let store = if known { None } else { games::from_store(&path) };
-        if !known && store.is_none() && !f.covers_screen {
-            return;
-        }
         let name = match self.config.games.get(&exe) {
             Some(g) if !g.name.is_empty() => g.name.clone(),
-            _ => store.unwrap_or_else(|| games::name_from_file(&path)),
+            Some(_) => games::name_from_file(&path),
+            // Looking through the lists of games takes a moment, so programs that aren't one are remembered.
+            None if self.not_a_game.contains(&exe) => return,
+            None => {
+                let Some(name) = games::recognise(&path) else {
+                    self.not_a_game.insert(exe);
+                    return;
+                };
+                name
+            }
         };
         self.snapshot.take();
         let anti_cheat = games::anti_cheat(&path, &self.snapshot);
         let since = Instant::now();
-        let mut g = Watched {
+        self.game = Some(Watched {
             pid: f.pid,
             exe: exe.clone(),
             name: name.clone(),
@@ -409,11 +416,10 @@ impl Background {
             state: FramesState::Starting,
             api: None,
             told_exclusive: false,
-        };
-        g.markers = Markers::start(f.pid);
-        self.game = Some(g);
+        });
         let _ = config::change(&self.path, |c| {
-            let e = c.games.entry(exe).or_default();
+            let auto = c.auto;
+            let e = c.games.entry(exe).or_insert_with(|| GameChoice { show: auto, ..Default::default() });
             (e.name, e.path, e.played) = (name, path, now());
         })
         .map(|c| self.config = c);
@@ -424,9 +430,14 @@ impl Background {
         let Some(g) = &mut self.game else { return Live { pc, ..Default::default() } };
         // A game the overlay is switched off for isn't read either.
         if self.config.shows_in(&g.exe) || self.listening.is_some() {
+            if g.markers.is_none() {
+                g.markers = Markers::start(g.pid);
+            }
+            g.stats.cover(self.config.graph_seconds, self.config.low_minutes);
             g.read(latency);
         } else {
             g.feed.pause();
+            g.markers = None;
         }
         // Some protected games refuse to be waited for, so look for them in the list of running programs.
         if g.alive.is_none() && g.since.elapsed() > Duration::from_secs(3) {
@@ -467,7 +478,7 @@ impl Background {
         let Some(g) = &self.game else { return };
         let o = options(&self.config, g.since);
         let look = self.config.look();
-        let (scale, place) = fit(layout, live, &o, &self.fonts, g.area.w, g.area.h, self.config.scale, self.config.margin);
+        let (scale, place) = fit(layout, live, &o, &self.fonts, g.area.w, g.area.h, self.config.scale, (self.config.margin, self.config.margin_y));
         let p = draw(layout, live, &look, &o, &mut self.fonts, scale, g.area.w / scale);
         self.overlay.show(&p, (g.area.x + place.0) as i32, (g.area.y + place.1) as i32);
         self.overlay.raise();
@@ -505,24 +516,26 @@ pub fn options(c: &Config, since: Instant) -> Options {
     unsafe { GetLocalTime(&mut t) };
     let d = |v: u16| [b'0' + (v / 10) as u8, b'0' + (v % 10) as u8];
     let (h, m) = (d(t.wHour), d(t.wMinute));
-    Options { fahrenheit: c.fahrenheit, time: [h[0], h[1], b':', m[0], m[1]], minutes_played: (since.elapsed().as_secs() / 60) as u32 }
+    let minutes_played = (since.elapsed().as_secs() / 60) as u32;
+    Options { units: Units { fahrenheit: c.fahrenheit, time: [h[0], h[1], b':', m[0], m[1]], minutes_played }, styles: c.readings.clone() }
 }
 
 /// How big to draw a layout on a screen, and where. Bigger screens get bigger widgets, and what doesn't fit shrinks.
 #[allow(clippy::too_many_arguments)]
-pub fn fit(l: &Layout, live: &Live, o: &Options, fonts: &Fonts, w: f32, h: f32, size: f32, margin: f32) -> (f32, (f32, f32)) {
+pub fn fit(l: &Layout, live: &Live, o: &Options, fonts: &Fonts, w: f32, h: f32, size: f32, margin: (f32, f32)) -> (f32, (f32, f32)) {
     let mut scale = (h / 1080.0).clamp(0.7, 3.0) * size;
     let wide = l.items.iter().any(|i| i.kind == Kind::Bar && i.size == Size::Wide);
     let (_, lw, lh) = arrange(l, live, o, fonts, if wide { w / scale } else { 0.0 });
-    let edge = if wide { 0.0 } else { margin };
-    let room = |all: f32, len: f32| if len > 0.0 { all / (len + 2.0 * edge) } else { f32::MAX };
+    let edge = if wide { (0.0, 0.0) } else { margin };
+    // A big distance may push the overlay along, but not make it smaller.
+    let room = |all: f32, len: f32, edge: f32| if len > 0.0 { all / (len + 2.0 * edge.min(12.0)) } else { f32::MAX };
     if !wide {
-        scale = scale.min(room(w, lw));
+        scale = scale.min(room(w, lw, edge.0));
     }
-    scale = scale.min(room(h, lh)).max(0.2);
+    scale = scale.min(room(h, lh, edge.1)).max(0.2);
     let area = crate::canvas::Rect::new(0.0, 0.0, w, h);
     let lw = if wide { w / scale } else { lw };
-    let (x, y) = l.place.position(area, lw * scale, lh * scale, edge * scale);
+    let (x, y) = l.place.position(area, lw * scale, lh * scale, (edge.0 * scale, edge.1 * scale));
     (scale, (x.round(), y.round()))
 }
 
@@ -536,7 +549,7 @@ struct SensorThread {
 }
 #[derive(Default)]
 struct SensorState {
-    ask: Option<(u32, Want)>,
+    ask: Option<(u32, Set)>,
     latest: Pc,
     quit: bool,
 }
@@ -572,7 +585,7 @@ impl SensorThread {
             .expect("a thread");
         SensorThread { shared }
     }
-    fn ask(&self, a: Option<(u32, Want)>) {
+    fn ask(&self, a: Option<(u32, Set)>) {
         if let Ok(mut s) = self.shared.0.lock()
             && s.ask != a
         {
@@ -594,11 +607,6 @@ impl Drop for SensorThread {
     }
 }
 
-/// Whether a layout shows anything that depends on the game's busiest thread.
-fn needs_thread(l: &Layout) -> bool {
-    l.shows(Kind::Limit) || l.shows(Kind::Cpu)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -613,7 +621,7 @@ mod tests {
             for r in READY {
                 let l = Layout::ready(r.name).unwrap();
                 for size in [0.5, 1.0, 2.0] {
-                    let (scale, (x, y)) = fit(&l, &live, &o, &fonts, w, h, size, 12.0);
+                    let (scale, (x, y)) = fit(&l, &live, &o, &fonts, w, h, size, (12.0, 40.0));
                     let (_, lw, lh) = arrange(&l, &live, &o, &fonts, w / scale);
                     let fits = x >= 0.0 && y >= 0.0 && x + lw * scale <= w + 1.5 && y + lh * scale <= h + 1.5;
                     assert!(fits, "{} at {size} on {w}x{h}: {x},{y} {}x{}", r.name, lw * scale, lh * scale);

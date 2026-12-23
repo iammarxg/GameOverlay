@@ -1,4 +1,5 @@
-use super::editor::{Editor, Pictures, Shown, Stamp, add, resize};
+use super::customize;
+use super::editor::{Editor, Pictures, Shown, Stamp};
 use super::scene;
 use super::theme::{self, Pal, THEMES, body, strong, title};
 use super::widgets::{Kind as Button, *};
@@ -6,9 +7,10 @@ use crate::NAME;
 use crate::canvas::Fonts;
 use crate::cards::{self, Options, arrange};
 use crate::config::{self, Config};
-use crate::layout::{Kind, Layout, Part, Place, READY, Size};
-use crate::live::{FramesState, Live};
+use crate::layout::{Kind, Layout, Place, READY, Size};
+use crate::live::{FramesState, Game, Live, Pc};
 use crate::look::Colours;
+use crate::reading::{Reading, Units};
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, Frame, Id, Key, Margin, Rect, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
     WidgetInfo, pos2, vec2,
@@ -19,6 +21,7 @@ use std::time::SystemTime;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Page {
     Overlay,
+    Customize,
     Games,
     Settings,
 }
@@ -57,11 +60,16 @@ pub struct App {
     fonts: Fonts,
     pics: Pictures,
     editor: Editor,
+    pub(super) customize: customize::State,
     pub live: Live,
+    /// What this PC itself says, once it has said something.
+    pub(super) pc: Option<Pc>,
+    /// The game running now, whether or not it is read.
+    pub playing: Option<Game>,
     /// Counts new numbers, so pictures are only made again when needed.
     tick: u64,
     ticked: f64,
-    real: bool,
+    pub(super) real: bool,
     pub running: bool,
     pub allowed: Allowed,
     asked: Option<f64>,
@@ -70,7 +78,7 @@ pub struct App {
     deep_asked: Option<f64>,
     waiting_key: Option<WhichKey>,
     toast: Option<Toast>,
-    day: bool,
+    pub(super) day: bool,
     /// Off in tests, where nothing outside the window may be touched.
     connected: bool,
     #[cfg(windows)]
@@ -105,7 +113,10 @@ impl App {
             fonts: Fonts::default(),
             pics: Pictures::default(),
             editor: Editor::default(),
+            customize: Default::default(),
             live: Live::sample(0.0, 2),
+            pc: None,
+            playing: None,
             tick: 0,
             ticked: -10.0,
             real: false,
@@ -186,6 +197,8 @@ impl App {
                 self.last_real = now;
                 // Without a game there is nothing to see, so made-up frames go with the PC's own readings.
                 self.real = l.frames.is_some();
+                self.pc = Some(l.pc.clone());
+                self.playing = l.game.clone();
                 self.live = if self.real { l } else { Live { pc: with_battery(l.pc), ..Live::sample(now, 2) } };
                 self.tick += 1;
                 self.ticked = now;
@@ -208,7 +221,15 @@ impl App {
             self.changed = None;
             self.save();
         }
-        ctx.request_repaint_after_secs(if self.changed.is_some() { 0.05 } else { 0.25 });
+        // Behind a game or another program it slows down.
+        let front = ctx.input(|i| i.focused);
+        ctx.request_repaint_after_secs(if self.changed.is_some() {
+            0.05
+        } else if front {
+            0.25
+        } else {
+            1.0
+        });
     }
 
     fn save(&mut self) {
@@ -224,7 +245,7 @@ impl App {
         }
     }
 
-    fn say(&mut self, ctx: &egui::Context, text: impl Into<String>, bad: bool, undo: Option<Config>) {
+    pub(super) fn say(&mut self, ctx: &egui::Context, text: impl Into<String>, bad: bool, undo: Option<Config>) {
         let born = ctx.input(|i| i.time);
         self.toast = Some(Toast { text: text.into(), born, until: born + if undo.is_some() { 7.0 } else { 4.5 }, bad, undo });
     }
@@ -254,12 +275,16 @@ impl App {
         });
         ui.add_space(12.0);
         ui.spacing_mut().item_spacing.y = 3.0;
-        for (page, ic, name) in
-            [(Page::Overlay, Icon::Layers, "Overlay"), (Page::Games, Icon::Pad, "Games"), (Page::Settings, Icon::Gear, "Settings")]
-        {
+        for (page, ic, name) in [
+            (Page::Overlay, Icon::Layers, "Overlay"),
+            (Page::Customize, Icon::Sliders, "Customize"),
+            (Page::Games, Icon::Pad, "Games"),
+            (Page::Settings, Icon::Gear, "Settings"),
+        ] {
             if side_row(ui, ic, name, self.page == page) {
                 self.page = page;
                 self.waiting_key = None;
+                self.editor.stop();
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -271,18 +296,27 @@ impl App {
                 }
                 return;
             }
-            let state = match &self.live.game {
-                Some(g) if self.real => format!("Reading {}", g.name),
-                _ => "Waiting for a game".into(),
+            let keys = self.config.keys.toggle.replace('+', " + ");
+            let Some(g) = self.playing.clone() else {
+                let text = format!("Press {keys} in a game to show the overlay.");
+                let text = ui.painter().layout(text, body(13.0), p.muted, ui.available_width());
+                let (rect, _) = ui.allocate_exact_size(text.size(), Sense::hover());
+                ui.painter().galley(rect.min, text, p.muted);
+                ui.label(RichText::new("No game running").font(strong(14.0)));
+                return;
             };
+            let on = self.config.shows_in(&g.exe);
+            let under = if on { "The overlay is on".to_string() } else { "The overlay is off".into() };
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-            let dot = if self.real { p.accent } else { p.muted };
-            ui.painter().circle_filled(rect.left_center() + vec2(8.0, 0.0), 3.5, dot);
-            ui.painter().with_clip_rect(rect).text(rect.left_center() + vec2(20.0, 0.0), Align2::LEFT_CENTER, state, body(13.0), p.muted);
+            ui.painter().circle_filled(rect.left_center() + vec2(4.0, 0.0), 3.5, if on { p.accent } else { p.muted });
+            ui.painter().text(rect.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, under, body(13.0), p.muted);
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width() - 52.0, 40.0), Sense::hover());
-                ui.painter().text(rect.left_center() + vec2(4.0, 0.0), Align2::LEFT_CENTER, "Show overlay", strong(14.0), p.text);
-                switch(ui, "Show overlay", &mut self.config.show);
+                ui.painter().with_clip_rect(rect).text(rect.left_center(), Align2::LEFT_CENTER, &g.name, strong(14.0), p.text);
+                let mut now = on;
+                if switch(ui, &format!("Overlay in {}", g.name), &mut now) {
+                    self.config.games.entry(g.exe.to_lowercase()).or_default().show = now;
+                }
             });
         });
     }
@@ -331,7 +365,7 @@ impl App {
         ui.advance_cursor_after_rect(full);
     }
 
-    fn current(&self) -> Layout {
+    pub(super) fn current(&self) -> Layout {
         let mut l = self.config.find_layout(&self.config.layout).unwrap_or_else(Layout::standard);
         if let Some(p) = self.config.places.get(&l.name) {
             l.place = *p;
@@ -339,17 +373,18 @@ impl App {
         l
     }
 
-    fn options(&self) -> Options {
-        let mut o = Options { fahrenheit: self.config.fahrenheit, time: *b"21:48", minutes_played: 72 };
+    pub(super) fn options(&self) -> Options {
+        let units = Units { fahrenheit: self.config.fahrenheit, time: *b"21:48", minutes_played: 72 };
         #[cfg(windows)]
-        if self.connected {
-            o.time = crate::win::background::options(&self.config, std::time::Instant::now()).time;
-        }
-        o.fahrenheit = self.config.fahrenheit;
-        o
+        let units = if self.connected {
+            Units { minutes_played: 72, ..crate::win::background::options(&self.config, std::time::Instant::now()).units }
+        } else {
+            units
+        };
+        Options { units, styles: self.config.readings.clone() }
     }
 
-    fn preview(&mut self, ui: &mut Ui, rect: Rect) {
+    pub(super) fn preview(&mut self, ui: &mut Ui, rect: Rect) {
         let mut l = self.current();
         let shown = Shown {
             live: &self.live,
@@ -357,7 +392,7 @@ impl App {
             look: self.config.look(),
             options: self.options(),
             size: self.config.scale,
-            margin: self.config.margin,
+            margin: (self.config.margin, self.config.margin_y),
         };
         let did = self.editor.show(ui, rect, &mut l, &shown, &mut self.fonts, &mut self.pics);
         if let Some(p) = did.moved_to {
@@ -401,7 +436,7 @@ impl App {
         r.on_hover_text(if self.day { "Try it on a dark picture" } else { "Try it on a bright picture" });
     }
 
-    fn move_to(&mut self, p: Place) {
+    pub(super) fn move_to(&mut self, p: Place) {
         let name = self.config.layout.clone();
         let usual = self.config.find_layout(&name).map(|l| l.place);
         if usual == Some(p) {
@@ -417,9 +452,10 @@ impl App {
             Allowed::No => Some(("Windows needs your approval once before any app can read FPS.".into(), Some("Allow"))),
             Allowed::AfterSignIn => Some(("FPS will show after you sign out of Windows and back in, once.".into(), None)),
             Allowed::Yes if self.live.frames_state == FramesState::Failed && self.real => Some(("This game's frames can't be read.".into(), None)),
-            Allowed::Yes if !self.config.welcomed => {
-                Some((format!("Start a game and the overlay appears. {} hides it.", self.config.keys.toggle.replace('+', " + ")), Some("Got it")))
-            }
+            Allowed::Yes if !self.config.welcomed => Some((
+                format!("The overlay starts switched off. Press {} in a game to show it.", self.config.keys.toggle.replace('+', " + ")),
+                Some("Got it"),
+            )),
             Allowed::Yes => None,
         }
     }
@@ -454,7 +490,7 @@ impl App {
     }
 
     fn layout_tiles(&mut self, ui: &mut Ui) {
-        let look = crate::look::Look { joined: self.config.joined, ..self.config.colours.look(self.config.solid.max(0.75)) };
+        let look = crate::look::Look { solid: self.config.solid.max(0.75), ..self.config.look() };
         let o = self.options();
         let sample = Live::sample(4.0, 2);
         ui.horizontal_wrapped(|ui| {
@@ -489,7 +525,7 @@ impl App {
                 let (_, w, h) = arrange(&l, &sample, &o, &self.fonts, if bar { 420.0 } else { 0.0 });
                 let fit = (room.width() / w).min(room.height() / h).min(0.5);
                 let px = ui.ctx().pixels_per_point();
-                let stamp = Stamp { tick: 0, look, scale: fit * px, item: l.items.clone(), areas: vec![] };
+                let stamp = Stamp { tick: 0, look, scale: fit * px, options: o.clone(), item: l.items.clone(), areas: vec![] };
                 let fonts = &mut self.fonts;
                 let t = self.pics.get(ui.ctx(), Id::unique(("tile", &name)), stamp, || cards::draw(&l, &sample, &look, &o, fonts, fit * px, w));
                 let pic = Rect::from_center_size(room.center(), vec2(w, h) * fit);
@@ -511,14 +547,18 @@ impl App {
     }
 
     fn look_panel(&mut self, ui: &mut Ui) {
-        let p = Pal::of(ui.ctx());
         ui.label(RichText::new(&self.config.layout).font(title(24.0)));
         let about = READY.iter().find(|r| r.name == self.config.layout).map_or("Made by you", |r| r.about);
         aside(ui, about);
         ui.add_space(6.0);
-        if button_with(ui, Icon::Layers, "Edit layout", Button::Primary).clicked() {
-            self.editor.on = true;
-        }
+        ui.horizontal(|ui| {
+            if button_with(ui, Icon::Layers, "Edit layout", Button::Primary).clicked() {
+                self.editor.on = true;
+            }
+            if button(ui, "All options", Button::Plain).clicked() {
+                self.page = Page::Customize;
+            }
+        });
         head(ui, "Position");
         let mut place = self.current().place;
         if place_picker(ui, &mut place) {
@@ -540,38 +580,11 @@ impl App {
         labelled(ui, "Distance from the edge", &format!("{:.0}", self.config.margin));
         let mut t = self.config.margin / 80.0;
         if slider(ui, "Distance from the edge", w, &mut t, 0.05, &format!("{:.0}", self.config.margin)) {
-            self.config.margin = t * 80.0;
+            (self.config.margin, self.config.margin_y) = (t * 80.0, t * 80.0);
         }
         labelled(ui, "Colours", self.config.colours.name());
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(9.0, 9.0);
-            for c in Colours::ALL {
-                let on = self.config.colours == c;
-                let (rect, r) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
-                r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, format!("Colours: {}", c.name())));
-                let look = c.look(1.0);
-                let col = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
-                let lit = glide(
-                    ui.ctx(),
-                    r.id.with("on"),
-                    if on {
-                        1.0
-                    } else if r.hovered() || r.has_focus() {
-                        0.4
-                    } else {
-                        0.0
-                    },
-                    0.18,
-                );
-                ui.painter().circle(rect.center(), 13.0, col(look.back), Stroke::new(1.0, p.line));
-                ui.painter().circle_filled(rect.center(), 5.5, col(look.accent));
-                ui.painter().circle_stroke(rect.center(), 16.0, Stroke::new(2.0, if r.has_focus() { p.text } else { p.accent }.gamma_multiply(lit)));
-                if r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(c.name()).clicked() {
-                    self.config.colours = c;
-                }
-            }
-        });
+        colour_sets(ui, &mut self.config.colours);
         ui.add_space(16.0);
     }
 
@@ -601,7 +614,10 @@ impl App {
         let start = l.clone();
 
         if let Some(i) = l.items.iter().position(|i| i.kind == Kind::Bar) {
-            self.bar_parts(ui, &mut l, i);
+            head(ui, "In the bar, in this order");
+            self.contents(ui, &mut l, i);
+            head(ui, "Width");
+            segmented(ui, "Width", &mut l.items[i].size, &[(Size::Medium, "As needed"), (Size::Wide, "Whole screen")]);
         } else {
             ui.horizontal(|ui| {
                 let p = Pal::of(ui.ctx());
@@ -661,15 +677,29 @@ impl App {
         head(ui, kind.name());
         let sizes: Vec<(Size, &str)> = kind.sizes().iter().map(|s| (*s, s.name())).collect();
         let mut size = l.items[i].size;
-        if sizes.len() > 1 && segmented(ui, "Size", &mut size, &sizes) {
-            resize(l, i, size);
+        ui.spacing_mut().item_spacing.y = 8.0;
+        let resized = match sizes.len() {
+            0 | 1 => false,
+            2 | 3 => segmented(ui, "Size", &mut size, &sizes),
+            // Too many to stand next to each other here.
+            _ => {
+                let all: Vec<(Size, String)> = sizes.iter().map(|(s, n)| (*s, n.to_string())).collect();
+                dropdown(ui, "Size", ui.available_width().min(240.0), &mut size, &all)
+            }
+        };
+        if resized {
+            l.resize(i, size);
         }
         if kind == Kind::Latency {
             aside(ui, "Follows every frame to the screen, which takes about 5% of one processor core. Other widgets need next to nothing.");
         }
+        if kind.readings().len() > 1 {
+            self.contents(ui, l, i);
+        }
         let key = ui.input(|k| k.key_pressed(Key::Delete)) && !ui.ctx().egui_wants_keyboard_input();
         if l.items.len() > 1 && (button_with(ui, Icon::Trash, "Remove", Button::Plain).clicked() || key) {
             l.items.remove(i);
+            l.tidy();
             self.editor.chosen = None;
         }
     }
@@ -684,37 +714,38 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             for k in missing {
                 if chip(ui, k.name(), None).clicked() {
-                    self.editor.chosen = Some(add(l, k));
+                    self.editor.chosen = Some(l.add(k));
                 }
             }
         });
     }
 
-    fn bar_parts(&mut self, ui: &mut Ui, l: &mut Layout, i: usize) {
-        head(ui, "In the bar, in this order");
+    /// What one widget shows, as chips to take out and a menu to add more.
+    fn contents(&mut self, ui: &mut Ui, l: &mut Layout, i: usize) {
+        let kind = l.items[i].kind;
+        let name = |r: Reading| if matches!(kind, Kind::Bar | Kind::List) { r.listed() } else { r.name().to_string() };
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            let parts = l.items[i].parts.clone();
-            for (n, part) in parts.iter().enumerate() {
-                if chip(ui, part.name(), Some(true)).on_hover_text("Click to take it out").clicked() && parts.len() > 1 {
-                    l.items[i].parts.remove(n);
+            let show = l.items[i].show.clone();
+            for (n, r) in show.iter().enumerate() {
+                if chip(ui, &name(*r), Some(true)).on_hover_text("Click to take it out").clicked() && show.len() > 1 {
+                    l.items[i].show.remove(n);
                 }
             }
         });
-        let missing: Vec<Part> = Part::ALL.into_iter().filter(|p| !l.items[i].parts.contains(p)).collect();
-        if !missing.is_empty() {
-            head(ui, "Add");
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for part in missing {
-                    if chip(ui, part.name(), None).clicked() {
-                        l.items[i].parts.push(part);
-                    }
-                }
-            });
+        let missing: Vec<(Option<Reading>, String)> =
+            kind.readings().into_iter().filter(|r| !l.items[i].show.contains(r)).map(|r| (Some(r), name(r))).collect();
+        if missing.is_empty() {
+            return;
         }
-        head(ui, "Width");
-        segmented(ui, "Width", &mut l.items[i].size, &[(Size::Medium, "As needed"), (Size::Wide, "Whole screen")]);
+        ui.add_space(4.0);
+        let mut more = None;
+        if dropdown_said(ui, "More", 200.0, &mut more, &missing, "Add a reading")
+            && let Some(r) = more
+        {
+            let (o, live) = (self.options(), self.live.clone());
+            l.put(i, r, o.have(&live));
+        }
     }
 
     // ---- Games ----
@@ -725,7 +756,7 @@ impl App {
         aside(
             ui,
             format!(
-                "Games show up here once you've played them. In a program that isn't listed, press {}.",
+                "The overlay is off in a game until you switch it on, here or with {}. That also adds games missing from this list.",
                 self.config.keys.toggle.replace('+', " + ")
             ),
         );
@@ -780,7 +811,7 @@ impl App {
         if let Some(exe) = remove {
             let old = self.config.clone();
             let name = self.config.games.remove(&exe).map(|g| g.name).unwrap_or_default();
-            self.say(&ui.ctx().clone(), format!("Forgot {name}. It comes back the next time you play it."), false, Some(old));
+            self.say(&ui.ctx().clone(), format!("Forgot {name}. It comes back, switched off, when you play it."), false, Some(old));
         }
     }
 
@@ -792,15 +823,13 @@ impl App {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width((ui.available_width() - 12.0).min(760.0));
             head(ui, "Shortcuts");
-            row(ui, "Show or hide", "Also adds a program that wasn't taken for a game", |ui| self.key_button(ui, WhichKey::Toggle));
+            row(ui, "Show or hide", "In the game or program in front", |ui| self.key_button(ui, WhichKey::Toggle));
             row(ui, "Next layout", "", |ui| self.key_button(ui, WhichKey::Layout));
 
             head(ui, "Overlay");
-            row(ui, "New numbers", "More often costs a little more", |ui| {
-                segmented(ui, "New numbers", &mut self.config.speed, &[(1.0, "Every second"), (2.0, "2 a second"), (4.0, "4 a second")]);
-            });
-            row(ui, "Temperatures", "", |ui| {
-                segmented(ui, "Temperatures", &mut self.config.fahrenheit, &[(false, "°C"), (true, "°F")]);
+            let keys = format!("Off: press {} in a game first", self.config.keys.toggle.replace('+', " + "));
+            row(ui, "Show in new games", &keys, |ui| {
+                switch(ui, "Show in new games", &mut self.config.auto);
             });
             row(ui, "Leave out of recordings", "Screenshots and streams won't show it either", |ui| {
                 switch(ui, "Leave out of recordings", &mut self.config.hide_from_capture);
@@ -997,13 +1026,13 @@ fn mark(ui: &mut Ui, rect: Rect) {
     ui.painter().image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
 }
 
-fn head(ui: &mut Ui, text: &str) {
+pub(super) fn head(ui: &mut Ui, text: &str) {
     ui.add_space(16.0);
     ui.label(RichText::new(text).font(title(18.0)));
     ui.add_space(2.0);
 }
 
-fn aside(ui: &mut Ui, text: impl Into<String>) {
+pub(super) fn aside(ui: &mut Ui, text: impl Into<String>) {
     let p = Pal::of(ui.ctx());
     ui.label(RichText::new(text).font(body(14.0)).color(p.muted));
 }
@@ -1018,16 +1047,22 @@ fn labelled(ui: &mut Ui, name: &str, value: &str) {
     ui.add_space(-6.0);
 }
 
-fn row(ui: &mut Ui, label: &str, under: &str, add: impl FnOnce(&mut Ui)) {
+/// A setting: its name and an explanation on the left, the control on the right.
+pub(super) fn row(ui: &mut Ui, label: &str, under: &str, add: impl FnOnce(&mut Ui)) {
     let p = Pal::of(ui.ctx());
     ui.horizontal(|ui| {
         ui.set_min_height(48.0);
-        let (rect, _) = ui.allocate_exact_size(vec2(320.0, 44.0), Sense::hover());
-        if under.is_empty() {
-            ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, label, body(15.0), p.text);
-        } else {
-            ui.painter().text(rect.left_top() + vec2(0.0, 12.0), Align2::LEFT_CENTER, label, body(15.0), p.text);
-            ui.painter().text(rect.left_top() + vec2(0.0, 32.0), Align2::LEFT_CENTER, under, body(13.0), p.muted);
+        // Controls are up to 310 wide. The names give way in a narrow window.
+        let w = (ui.available_width() - 320.0).clamp(130.0, 320.0);
+        let name = ui.painter().layout(label.into(), body(15.0), p.text, w);
+        let about = ui.painter().layout(under.into(), body(13.0), p.muted, w);
+        let h = name.size().y + if under.is_empty() { 0.0 } else { 2.0 + about.size().y };
+        let (rect, _) = ui.allocate_exact_size(vec2(w, h.max(44.0)), Sense::hover());
+        let at = pos2(rect.left(), rect.center().y - h / 2.0);
+        let below = at + vec2(0.0, name.size().y + 2.0);
+        ui.painter().galley(at, name, p.text);
+        if !under.is_empty() {
+            ui.painter().galley(below, about, p.muted);
         }
         add(ui);
     });
@@ -1087,8 +1122,41 @@ fn chip(ui: &mut Ui, label: &str, on: Option<bool>) -> egui::Response {
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// The overlay's ready-made colour sets.
+pub(super) fn colour_sets(ui: &mut Ui, now: &mut Colours) {
+    let p = Pal::of(ui.ctx());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(9.0, 9.0);
+        for c in Colours::ALL {
+            let on = *now == c;
+            let (rect, r) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
+            r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, format!("Colours: {}", c.name())));
+            let look = c.look(1.0);
+            let col = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+            let lit = glide(
+                ui.ctx(),
+                r.id.with("on"),
+                if on {
+                    1.0
+                } else if r.hovered() || r.has_focus() {
+                    0.4
+                } else {
+                    0.0
+                },
+                0.18,
+            );
+            ui.painter().circle(rect.center(), 13.0, col(look.back), Stroke::new(1.0, p.line));
+            ui.painter().circle_filled(rect.center(), 5.5, col(look.accent));
+            ui.painter().circle_stroke(rect.center(), 16.0, Stroke::new(2.0, if r.has_focus() { p.text } else { p.accent }.gamma_multiply(lit)));
+            if r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(c.name()).clicked() {
+                *now = c;
+            }
+        }
+    });
+}
+
 /// A small screen with the eight places on it.
-fn place_picker(ui: &mut Ui, place: &mut Place) -> bool {
+pub(super) fn place_picker(ui: &mut Ui, place: &mut Place) -> bool {
     let p = Pal::of(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(266.0), 118.0), Sense::hover());
     ui.painter().rect(rect, CornerRadius::same(12), p.panel, Stroke::new(1.0, p.line), StrokeKind::Inside);
@@ -1177,6 +1245,7 @@ impl eframe::App for App {
                 let t = enter(&ctx, "page", self.page, 0.3);
                 arrive(ui, t, vec2(0.0, 14.0), |ui| match self.page {
                     Page::Overlay => self.overlay_page(ui),
+                    Page::Customize => self.customize_page(ui),
                     Page::Games => self.games_page(ui),
                     Page::Settings => self.settings_page(ui),
                 });

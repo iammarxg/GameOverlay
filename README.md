@@ -17,7 +17,9 @@ Shows how your game is running, with and without frame generation, and saves wha
 ![Windows first](https://img.shields.io/badge/platform-Windows%20first-10262C)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-10262C)
 
-<img src="docs/img/app.png" alt="The settings window: a preview of the overlay on a night landscape, nine layouts below it, and position, size, background and colours on the right." width="800">
+<img src="docs/img/app.png" alt="The settings window: a preview of the overlay on a night landscape, ten layouts below it, and position, size, background and colours on the right." width="800">
+
+<img src="docs/img/customize.png" alt="The Customize page: a switch for every reading, with its own name, colour, warning and order, next to a live preview." width="800">
 
 <sub>The settings window with sample numbers.</sub>
 
@@ -32,18 +34,21 @@ Betas are built by hand and posted under [Releases](https://github.com/iammarxg/
 |---|---|
 | FPS, 1% and 0.1% lows, frame time graph, latency, what limits the frame rate | Recordings and JSON export |
 | GPU, CPU, VRAM, memory, battery, clock | Installer |
-| Nine layouts, from a vertical column to a thin bar, and your own | Exclusive fullscreen in old games |
-| A setting for each game: on or off, layout, position | Second screens, phones, USB displays |
-| Separate cards or one joined panel, nine colour sets | Linux, handhelds, macOS |
+| 42 readings, each with its own switch, name, colour and warning | Exclusive fullscreen in old games |
+| Ten layouts, from a vertical column to a thin bar, and your own | Second screens, phones, USB displays |
+| A setting for each game: on or off, layout, position | Linux, handhelds, macOS |
+| Separate cards or one panel, nine colour sets or your own | |
 
 Tested on one PC so far, with an NVIDIA card. The AMD and Intel parts follow the makers' documentation and still need someone to try them.
 
 ## Using it
 
 1. Start `GameOverlay.exe`. The settings window opens and an icon appears next to the clock.
-2. Start a game. The overlay shows up by itself.
-3. **Ctrl + Shift + O** hides or shows it. In a program it didn't take for a game, the same keys add it.
-   **Ctrl + Shift + L** switches to the next layout.
+2. Start a game and press **Ctrl + Shift + O**. The overlay stays off everywhere else, and remembers the games you switched it on in.
+3. **Ctrl + Shift + L** switches to the next layout.
+
+Games from Steam, Epic, GOG, Xbox and the like appear under **Games** once you've played them, switched off. The shortcut also works in
+anything that isn't listed. If you want the overlay in every new game, there is a switch for that in Settings.
 
 Settings are kept in `%LOCALAPPDATA%\GameOverlay`. For a portable copy, make a folder called `GameOverlay data` next to the exe.
 
@@ -66,7 +71,7 @@ a driver, so they are off until you turn them on in settings. That uses the sign
 
 Needs [Rust](https://rustup.rs) on Windows: `cargo build --release`. Tests: `cargo test`.
 
-[The plan](docs/plan.md) says where this is going.
+[The plan](docs/plan.md) says where this is going, and [AGENTS.md](AGENTS.md) how the code works and what to watch out for.
 
 ## License
 

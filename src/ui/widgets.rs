@@ -136,7 +136,10 @@ pub enum Icon {
     Undo,
     Layers,
     Pad,
+    Sliders,
     Gear,
+    Up,
+    Down,
     Close,
 }
 
@@ -173,6 +176,22 @@ pub fn icon(p: &Painter, c: Pos2, icon: Icon, col: Color32) {
             p.circle_filled(c + vec2(4.5, 0.0), 1.6, col);
         }
         Icon::Gear => {
+            p.circle_stroke(c, 2.6, s);
+            p.circle_stroke(c, 5.8, s);
+            for i in 0..8 {
+                let v = Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
+                p.line_segment([c + v * 6.0, c + v * 8.6], Stroke::new(2.4, col));
+            }
+        }
+        Icon::Up => {
+            line(&[(0.0, 6.0), (0.0, -6.0)]);
+            line(&[(-4.5, -1.5), (0.0, -6.0), (4.5, -1.5)]);
+        }
+        Icon::Down => {
+            line(&[(0.0, -6.0), (0.0, 6.0)]);
+            line(&[(-4.5, 1.5), (0.0, 6.0), (4.5, 1.5)]);
+        }
+        Icon::Sliders => {
             for (y, knob) in [(-5.0, 3.0), (0.0, -3.0), (5.0, 1.0)] {
                 line(&[(-8.0, y), (8.0, y)]);
                 p.circle_filled(c + vec2(knob, y), 2.6, col);
@@ -292,8 +311,13 @@ pub fn menu_row(ui: &mut Ui, label: &str, chosen: bool, width: f32) -> Response 
 }
 
 pub fn dropdown<T: PartialEq + Clone>(ui: &mut Ui, name: &str, width: f32, value: &mut T, options: &[(T, String)]) -> bool {
+    dropdown_said(ui, name, width, value, options, "Choose")
+}
+
+/// A dropdown that says `none` while nothing in it is chosen.
+pub fn dropdown_said<T: PartialEq + Clone>(ui: &mut Ui, name: &str, width: f32, value: &mut T, options: &[(T, String)], none: &str) -> bool {
     let p = Pal::of(ui.ctx());
-    let current = options.iter().find(|(v, _)| v == value).map_or("Choose", |x| x.1.as_str());
+    let current = options.iter().find(|(v, _)| v == value).map_or(none, |x| x.1.as_str());
     let (rect, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
     let r = ui.interact(rect, ui.scope_id().with(name), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{name}: {current}")));
@@ -399,4 +423,135 @@ pub fn switch(ui: &mut Ui, name: &str, on: &mut bool) -> bool {
     ui.painter().circle_filled(pos2(track.left() + 13.0 + 18.0 * t, track.center().y), 9.0, p.text.lerp_to_gamma(p.ink, k));
     focus_ring(ui, &r, track, 13);
     r.clicked()
+}
+
+/// A line of text to type in. `hint` shows while it is empty.
+pub fn text_field(ui: &mut Ui, name: &str, width: f32, text: &mut String, hint: &str) -> bool {
+    let p = Pal::of(ui.ctx());
+    let edit = egui::TextEdit::singleline(text)
+        .id(ui.scope_id().with(name))
+        .hint_text(egui::RichText::new(hint).color(p.muted))
+        .font(body(14.0))
+        .char_limit(24)
+        .desired_width(width - 24.0)
+        .margin(egui::Margin::symmetric(12, 10));
+    ui.add(edit).changed()
+}
+
+/// A round button in a colour. Opens a picker, where the colour can also be typed or taken back.
+pub fn colour_well(ui: &mut Ui, name: &str, colour: &mut Option<[u8; 3]>, usual: [u8; 3]) -> bool {
+    let p = Pal::of(ui.ctx());
+    let now = colour.unwrap_or(usual);
+    let (rect, r) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), format!("{name}: {}", hex(now))));
+    let h = hover(ui, &r);
+    ui.painter().circle(rect.center(), 13.0, Color32::from_rgb(now[0], now[1], now[2]), Stroke::new(1.0, p.muted.lerp_to_gamma(p.text, h)));
+    if colour.is_some() {
+        ui.painter().circle_stroke(rect.center(), 16.0, Stroke::new(2.0, p.accent));
+    }
+    focus_ring(ui, &r, rect.shrink(3.0), 15);
+    let r = r.on_hover_cursor(CursorIcon::PointingHand);
+    let mut changed = false;
+    egui::Popup::from_toggle_button_response(&r).gap(6.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_width(PICKER);
+        let mut c = now;
+        if picker(ui, &mut c) {
+            *colour = Some(c);
+            changed = true;
+        }
+        ui.horizontal(|ui| {
+            // Kept apart from the colour while it is typed, because half a code is no colour yet.
+            let id = r.id.with("typed");
+            let mut typed = ui.data(|d| d.get_temp::<([u8; 3], String)>(id)).filter(|t| t.0 == c).map_or_else(|| hex(c), |t| t.1);
+            if text_field(ui, "code", 104.0, &mut typed, "RRGGBB")
+                && let Some(new) = unhex(&typed)
+            {
+                (c, *colour, changed) = (new, Some(new), true);
+            }
+            ui.data_mut(|d| d.insert_temp(id, (c, typed)));
+            if colour.is_some() && button(ui, "Reset", Kind::Plain).clicked() {
+                (*colour, changed) = (None, true);
+            }
+        });
+    });
+    r.on_hover_text(name);
+    changed
+}
+
+const PICKER: f32 = 208.0;
+
+fn hex(c: [u8; 3]) -> String {
+    format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+}
+fn unhex(t: &str) -> Option<[u8; 3]> {
+    let t = t.trim().trim_start_matches('#');
+    let v = u32::from_str_radix(t, 16).ok().filter(|_| t.len() == 6)?;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
+
+/// A square for how strong and bright, and a strip for the hue.
+fn picker(ui: &mut Ui, c: &mut [u8; 3]) -> bool {
+    use egui::ecolor::Hsva;
+    let p = Pal::of(ui.ctx());
+    let id = ui.scope_id().with("picker");
+    // Grey has no hue and black no strength, so the last ones are remembered.
+    let kept: Option<(Hsva, [u8; 3])> = ui.data(|d| d.get_temp(id));
+    let mut v = kept.filter(|k| k.1 == *c).map_or_else(|| Hsva::from_srgb(*c), |k| k.0);
+    let paint = |ui: &Ui, rect: Rect, (nx, ny): (u32, u32), at: &dyn Fn(f32, f32) -> Color32| {
+        let mut m = egui::Mesh::default();
+        for y in 0..=ny {
+            for x in 0..=nx {
+                let (fx, fy) = (x as f32 / nx as f32, y as f32 / ny as f32);
+                m.colored_vertex(rect.min + rect.size() * vec2(fx, fy), at(fx, fy));
+                if x < nx && y < ny {
+                    let i = y * (nx + 1) + x;
+                    m.add_triangle(i, i + 1, i + nx + 1);
+                    m.add_triangle(i + 1, i + nx + 2, i + nx + 1);
+                }
+            }
+        }
+        ui.painter().add(m);
+    };
+    let place = |r: &Response, rect: Rect| {
+        let at = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on() || r.clicked())?;
+        Some(((at - rect.min) / rect.size()).clamp(Vec2::ZERO, Vec2::splat(1.0)))
+    };
+    let mut changed = false;
+    let (square, r) = ui.allocate_exact_size(vec2(PICKER, 130.0), Sense::click_and_drag());
+    r.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Strength and brightness"));
+    if let Some(at) = place(&r, square) {
+        (v.s, v.v, changed) = (at.x, 1.0 - at.y, true);
+    }
+    let (strip, r) = ui.allocate_exact_size(vec2(PICKER, 18.0), Sense::click_and_drag());
+    r.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Hue"));
+    if let Some(at) = place(&r, strip) {
+        (v.h, changed) = (at.x.min(0.999), true);
+    }
+    paint(ui, square, (16, 12), &|x, y| Hsva::new(v.h, x, 1.0 - y, 1.0).into());
+    paint(ui, strip, (24, 1), &|x, _| Hsva::new(x, 1.0, 1.0, 1.0).into());
+    let ring = |at: Pos2, fill: Color32| {
+        ui.painter().circle(at, 7.0, fill, Stroke::new(2.0, Color32::WHITE));
+        ui.painter().circle_stroke(at, 8.5, Stroke::new(1.0, Color32::from_black_alpha(140)));
+    };
+    ring(square.min + square.size() * vec2(v.s, 1.0 - v.v), v.into());
+    ring(pos2(strip.left() + strip.width() * v.h, strip.center().y), Hsva::new(v.h, 1.0, 1.0, 1.0).into());
+    ui.painter().rect_stroke(square, CornerRadius::ZERO, Stroke::new(1.0, p.line), StrokeKind::Outside);
+    if changed {
+        *c = v.to_srgb();
+    }
+    ui.data_mut(|d| d.insert_temp(id, (v, *c)));
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colour_codes() {
+        assert_eq!(unhex("#FF9C94"), Some([0xFF, 0x9C, 0x94]));
+        assert_eq!(unhex("ff9c94"), Some([0xFF, 0x9C, 0x94]));
+        assert_eq!((unhex("ff9c9"), unhex("zzzzzz"), unhex("")), (None, None, None));
+        assert_eq!(hex([1, 2, 255]), "0102FF");
+    }
 }

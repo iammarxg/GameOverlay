@@ -116,12 +116,15 @@ happens every third second, on a thread that gives way to the game. NVIDIA's PCI
 
 [The mockup](mockup.html) shows the idea. Open it in a browser and turn on **Edit layout**.
 
-- **Sizes:** small, medium, large and wide. A bigger widget shows more, not just larger text.
+- **Sizes:** from small to extra tall, and wide. A bigger widget shows more, not just larger text.
+- **Every reading has a switch** on the Customize page. A widget grows when it needs room for one more and shrinks again without it.
 - **Placing:** free or snapped to a grid, with the mouse or arrow keys.
 - **Default:** one vertical column in the top left corner.
-- **Ready-made layouts:** Everything, Essentials, Bar (a thin line at the top), Tiny, Two columns, Game only, PC only, Graph and Handheld.
+- **Ready-made layouts:** Everything, Essentials, Bar (a thin line at the top), Tiny, Two columns, Game only, PC only, Graph, Handheld and List.
 - **Background:** a card for each widget, or one panel with the gaps closed. The panel follows whatever shape the widgets make.
-- **For each game:** an on/off switch, and its own layout, colours and position, picked by the game's exe.
+- **Off until asked:** the overlay shows only in games it was switched on in, never in other programs by itself. A game is what sits in a store's
+  folder or on Windows' own list. Covering the screen isn't enough, because screenshot tools and videos do that too.
+- **For each game:** an on/off switch, and its own layout and position, picked by the game's exe.
 - **Frame generation:** a filled block for the rendered frame and an outlined one for each generated frame.
 - **Clearer names than VODKA's:** "Rendered" for "real FPS", and "What's limiting FPS" with one suggestion. "Windows budget"
   becomes "VRAM this game may use". "Copied per frame" and the pipeline count come from inside VODKA's own renderer, so an

@@ -230,6 +230,16 @@ mod tests {
                 }
             }
         }
+        for c in crate::look::Colours::ALL {
+            let l = c.look(1.0);
+            let col = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+            for (what, a) in [("text", l.text), ("muted", l.muted), ("accent", l.accent), ("bad", l.bad)] {
+                let r = contrast(col(a), col(l.back));
+                if r < 4.5 {
+                    bad.push(format!("overlay {} {what} {r:.2}", c.name()));
+                }
+            }
+        }
         assert!(bad.is_empty(), "{bad:#?}");
     }
 }

@@ -146,7 +146,6 @@ pub struct Front {
     pub pid: u32,
     /// Inside of its window, in screen pixels.
     pub area: Rect,
-    pub covers_screen: bool,
 }
 
 pub fn front() -> Option<Front> {
@@ -164,8 +163,7 @@ pub fn front() -> Option<Front> {
         unsafe { EnumChildWindows(hwnd, Some(other_program), (&raw mut inner) as isize) };
         pid = inner.1;
     }
-    let (area, covers_screen) = area(hwnd)?;
-    Some(Front { hwnd: hwnd as isize, pid, area, covers_screen })
+    Some(Front { hwnd: hwnd as isize, pid, area: area(hwnd)? })
 }
 
 unsafe extern "system" fn other_program(h: HWND, pids: LPARAM) -> i32 {
@@ -179,18 +177,14 @@ unsafe extern "system" fn other_program(h: HWND, pids: LPARAM) -> i32 {
     1
 }
 
-fn area(hwnd: HWND) -> Option<(Rect, bool)> {
+fn area(hwnd: HWND) -> Option<Rect> {
     unsafe {
         let (mut r, mut corner) = (RECT::default(), POINT::default());
         if IsIconic(hwnd) != 0 || GetClientRect(hwnd, &mut r) == 0 || ClientToScreen(hwnd, &mut corner) == 0 {
             return None;
         }
-        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut m);
-        let s = m.rcMonitor;
-        let covers = corner.x <= s.left && corner.y <= s.top && corner.x + r.right >= s.right && corner.y + r.bottom >= s.bottom;
         let area = Rect::new(corner.x as f32, corner.y as f32, r.right as f32, r.bottom as f32);
-        (r.right > 0 && r.bottom > 0).then_some((area, covers))
+        (r.right > 0 && r.bottom > 0).then_some(area)
     }
 }
 

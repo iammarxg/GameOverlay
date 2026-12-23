@@ -1,7 +1,8 @@
 //! What the user chose. Kept in one readable JSON file.
 use crate::NAME;
 use crate::layout::{self, Layout, Place, READY};
-use crate::look::{Colours, Look};
+use crate::look::{Colours, Look, Own, RADIUS};
+use crate::reading::{Style, Styles};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -9,15 +10,32 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    pub show: bool,
+    /// Which beta wrote the file. Files from before this was kept have none.
+    #[serde(default)]
+    pub version: u32,
+    /// Shows the overlay in a new game without being asked.
+    pub auto: bool,
     pub colours: Colours,
+    pub own_colours: Own,
+    pub radius: f32,
+    pub text_edge: bool,
+    /// Names, colours and warnings of single readings.
+    pub readings: Styles,
+    pub graph_bars: bool,
+    pub graph_seconds: f32,
+    /// Frame time at the top of the graph, 0 for one that suits the game.
+    pub graph_top: f32,
+    /// How far back the lows look, 0 for the whole game.
+    pub low_minutes: f32,
     /// How solid the background is, 0 to 1.
     pub solid: f32,
     /// One background behind all widgets instead of a card for each.
     pub joined: bool,
     pub scale: f32,
-    /// Distance from the edge of the game.
+    /// Distance from the sides of the game.
     pub margin: f32,
+    /// Distance from its top and bottom.
+    pub margin_y: f32,
     pub fahrenheit: bool,
     /// Times a second the overlay changes.
     pub speed: f32,
@@ -38,22 +56,17 @@ pub struct Config {
 }
 
 /// What was chosen for one game. The key in the list is its exe's name in lower case.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GameChoice {
     pub name: String,
     pub path: String,
+    /// Off until the user wants the overlay in this game.
     pub show: bool,
     pub layout: Option<String>,
     pub place: Option<Place>,
     /// Seconds since 1970, to put recent games first.
     pub played: u64,
-}
-
-impl Default for GameChoice {
-    fn default() -> Self {
-        GameChoice { name: String::new(), path: String::new(), show: true, layout: None, place: None, played: 0 }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,12 +85,22 @@ impl Default for Keys {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            show: true,
+            version: VERSION,
+            auto: false,
             colours: Colours::default(),
+            own_colours: Own::default(),
+            radius: RADIUS,
+            text_edge: false,
+            readings: Styles::new(),
+            graph_bars: false,
+            graph_seconds: 10.0,
+            graph_top: 0.0,
+            low_minutes: 5.0,
             solid: 0.82,
             joined: false,
             scale: 1.0,
             margin: 12.0,
+            margin_y: 12.0,
             fahrenheit: false,
             speed: 2.0,
             hide_from_capture: false,
@@ -94,9 +117,21 @@ impl Default for Config {
     }
 }
 
+/// 2: games start switched off.
+const VERSION: u32 = 2;
+
 impl Config {
     pub fn look(&self) -> Look {
-        Look { joined: self.joined, ..self.colours.look(self.solid) }
+        let l = self.own_colours.over(self.colours.look(self.solid));
+        Look { joined: self.joined, radius: self.radius, edge: self.text_edge, bars: self.graph_bars, graph_top: self.graph_top, ..l }
+    }
+    /// Changes how one reading is shown. Nothing is kept about one that is back to normal.
+    pub fn style(&mut self, r: crate::reading::Reading, f: impl FnOnce(&mut Style)) {
+        let s = self.readings.entry(r).or_default();
+        f(s);
+        if *s == Style::default() {
+            self.readings.remove(&r);
+        }
     }
     pub fn find_layout(&self, name: &str) -> Option<Layout> {
         self.layouts.iter().find(|l| l.name == name).cloned().or_else(|| Layout::ready(name))
@@ -130,16 +165,31 @@ impl Config {
         }
     }
     pub fn shows_in(&self, exe: &str) -> bool {
-        self.show && self.games.get(&exe.to_lowercase()).is_none_or(|g| g.show)
+        self.games.get(&exe.to_lowercase()).is_some_and(|g| g.show)
     }
     /// Pulls numbers edited by hand back into range.
     pub fn tidy(mut self) -> Config {
         let within = |v: f32, lo: f32, hi: f32, usual: f32| if v.is_finite() { v.clamp(lo, hi) } else { usual };
         self.solid = within(self.solid, 0.0, 1.0, 0.82);
         self.scale = within(self.scale, 0.5, 3.0, 1.0);
-        self.margin = within(self.margin, 0.0, 200.0, 12.0);
+        self.margin = within(self.margin, 0.0, 400.0, 12.0);
+        self.margin_y = within(self.margin_y, 0.0, 400.0, 12.0);
+        self.radius = within(self.radius, 0.0, 33.0, RADIUS);
+        self.graph_seconds = within(self.graph_seconds, 2.0, 60.0, 10.0);
+        self.graph_top = within(self.graph_top, 0.0, 1000.0, 0.0);
+        self.low_minutes = within(self.low_minutes, 0.0, 60.0, 5.0);
         self.speed = within(self.speed, 0.5, 10.0, 2.0);
         self.layouts.retain(|l| !l.items.is_empty() && l.items.iter().all(|i| i.x.is_finite() && i.y.is_finite()));
+        for i in self.layouts.iter_mut().flat_map(|l| &mut l.items) {
+            if i.show.is_empty() {
+                i.show = i.kind.usual(i.size);
+            }
+        }
+        if self.version < 2 {
+            // The first beta added whatever covered the screen, switched on. Only what the user set up is kept.
+            self.games.retain(|_, g| !g.show || g.layout.is_some() || g.place.is_some());
+        }
+        self.version = VERSION;
         self
     }
 }
@@ -322,12 +372,12 @@ mod tests {
         .unwrap();
         let mut now = before.clone();
         now.scale = 1.4;
-        now.games.get_mut("a.exe").unwrap().show = false;
+        now.games.get_mut("a.exe").unwrap().show = true;
         now.games.remove("old.exe");
         let c = save_changes(&path, &before, &now).unwrap();
         assert_eq!(c, load(&path));
         assert_eq!((c.scale, c.games.len()), (1.4, 2));
-        assert_eq!((c.games["a.exe"].show, c.games["a.exe"].played), (false, 5));
+        assert_eq!((c.games["a.exe"].show, c.games["a.exe"].played), (true, 5));
         assert_eq!(c.games["b.exe"].name, "B");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -350,7 +400,37 @@ mod tests {
     fn old_or_odd_files_still_load() {
         let c: Config = serde_json::from_str(r#"{"scale": 99, "speed": 0, "unknown": 1}"#).unwrap();
         let c = c.tidy();
-        assert_eq!((c.scale, c.speed, c.show), (3.0, 0.5, true));
+        assert_eq!((c.scale, c.speed, c.auto, c.version), (3.0, 0.5, false, VERSION));
+    }
+
+    #[test]
+    fn what_the_first_beta_took_for_games_is_forgotten() {
+        let old = r#"{"show": true, "games": {
+            "sharex.exe": {"name": "ShareX", "show": true, "layout": null, "place": null},
+            "hl.exe": {"name": "Half-Life", "show": true, "layout": "Bar"},
+            "cs2.exe": {"name": "Counter-Strike 2", "show": false}},
+            "layouts": [{"name": "Mine", "items": [{"kind": "Gpu", "size": "Small", "x": 0, "y": 0}]}]}"#;
+        let c = serde_json::from_str::<Config>(old).unwrap();
+        assert_eq!(c.version, 0);
+        let c = c.tidy();
+        assert_eq!(c.games.keys().collect::<Vec<_>>(), ["cs2.exe", "hl.exe"]);
+        assert!(!c.layouts[0].items[0].show.is_empty());
+        assert_eq!(c.clone().tidy(), c);
+        // From now on, switched on means the user did it.
+        let mut c = c;
+        c.games.insert("a.exe".into(), GameChoice { show: true, ..Default::default() });
+        assert!(c.tidy().games.contains_key("a.exe"));
+    }
+
+    #[test]
+    fn a_reading_that_is_back_to_normal_is_forgotten() {
+        use crate::reading::Reading;
+        let mut c = Config::default();
+        c.style(Reading::GpuTemp, |s| s.name = Some("Card".into()));
+        let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
+        c.style(Reading::GpuTemp, |s| s.name = None);
+        assert_eq!(c, Config::default());
     }
 
     #[test]
@@ -360,10 +440,10 @@ mod tests {
         assert_eq!(c.layout_for("a.exe").place, Place::TopRight);
         c.games.insert("a.exe".into(), GameChoice { layout: Some("Bar".into()), show: false, ..Default::default() });
         assert_eq!((c.layout_for("A.exe").name.as_str(), c.layout_for("A.exe").place), ("Bar", Place::Top));
-        assert!(!c.shows_in("A.EXE") && c.shows_in("b.exe"));
+        assert!(!c.shows_in("A.EXE") && !c.shows_in("b.exe"), "off until the user wants it");
+        c.games.get_mut("a.exe").unwrap().show = true;
+        assert!(c.shows_in("A.EXE"));
         c.games.get_mut("a.exe").unwrap().place = Some(Place::Bottom);
         assert_eq!(c.layout_for("a.exe").place, Place::Bottom);
-        c.show = false;
-        assert!(!c.shows_in("b.exe"));
     }
 }

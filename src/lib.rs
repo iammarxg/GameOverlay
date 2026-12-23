@@ -6,6 +6,7 @@ pub mod layout;
 pub mod live;
 pub mod logo;
 pub mod look;
+pub mod reading;
 pub mod stats;
 pub mod ui;
 #[cfg(windows)]

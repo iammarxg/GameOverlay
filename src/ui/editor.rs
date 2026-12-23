@@ -23,6 +23,7 @@ pub struct Stamp {
     pub tick: u64,
     pub look: Look,
     pub scale: f32,
+    pub options: Options,
     pub item: Vec<Item>,
     pub areas: Vec<Area>,
 }
@@ -54,7 +55,8 @@ pub struct Shown<'a> {
     pub look: Look,
     pub options: Options,
     pub size: f32,
-    pub margin: f32,
+    /// From the sides, and from top and bottom.
+    pub margin: (f32, f32),
 }
 
 pub struct Editor {
@@ -117,15 +119,15 @@ impl Editor {
         // The preview is smaller than a screen, so widgets are drawn at a size that can be read.
         let base = 0.92 * s.size;
         let (_, w, h) = arrange(l, s.live, &s.options, fonts, if wide { scene.width() / base } else { 0.0 });
-        let edge = if wide { 0.0 } else { s.margin };
-        let mut scale = base.min(scene.height() / (h + 2.0 * edge));
+        let edge = if wide { (0.0, 0.0) } else { s.margin };
+        let mut scale = base.min(scene.height() / (h + 2.0 * edge.1.min(12.0)));
         if !wide {
-            scale = scale.min(scene.width() / (w + 2.0 * edge));
+            scale = scale.min(scene.width() / (w + 2.0 * edge.0.min(12.0)));
         }
         let scale = if self.on { glide(&ctx, Id::unique("preview-scale"), scale, 0.25) } else { scale };
         let (rects, w, h) = arrange(l, s.live, &s.options, fonts, if wide { scene.width() / scale } else { 0.0 });
         let area = Area::new(scene.left(), scene.top(), scene.width(), scene.height());
-        let (ox, oy) = l.place.position(area, w * scale, h * scale, edge * scale);
+        let (ox, oy) = l.place.position(area, w * scale, h * scale, (edge.0 * scale, edge.1 * scale));
         let origin = pos2(ox, oy);
 
         if self.on && self.snap && !l.is_bar() {
@@ -199,7 +201,7 @@ impl Editor {
             let held = self.drag.as_ref().is_some_and(|d| d.item == i);
             // Widgets on the shared panel have no card of their own, except while one is lifted off it.
             let look = if joined && !held { Look { solid: 0.0, ..s.look } } else { Look { joined: false, ..s.look } };
-            let stamp = Stamp { tick: s.tick, look, scale: scale * pixels, item: vec![item.clone()], areas: vec![] };
+            let stamp = Stamp { tick: s.tick, look, scale: scale * pixels, options: s.options.clone(), item: vec![item.clone()], areas: vec![] };
             let one = Layout { name: String::new(), place: l.place, items: vec![item.clone()] };
             let texture = pics.get(&ctx, id, stamp, || cards::draw(&one, s.live, &look, &s.options, fonts, scale * pixels, r.w));
             let paint = ui.painter().with_clip_rect(scene);
@@ -279,7 +281,7 @@ impl Editor {
             .map(|r| Area::new((r.left() - whole.left()) / scale, (r.top() - whole.top()) / scale, r.width() / scale, r.height() / scale))
             .collect();
         let (w, h, px) = (whole.width() / scale, whole.height() / scale, scale * ui.ctx().pixels_per_point());
-        let stamp = Stamp { tick: 0, look: s.look, scale: px, item: vec![], areas: areas.clone() };
+        let stamp = Stamp { tick: 0, look: s.look, scale: px, options: Options::default(), item: vec![], areas: areas.clone() };
         let t = pics.get(ui.ctx(), Id::unique("panel"), stamp, || cards::joined_background(&areas, &s.look, fonts, w, h, px));
         // The picture is made of whole pixels, so it can be a touch bigger than asked for.
         let size = t.resolution_vec2() / ui.ctx().pixels_per_point();
@@ -333,21 +335,16 @@ fn nearest_place(at: Vec2) -> Place {
     Place::ALL.into_iter().find(|p| p.cell() == cell).unwrap_or_default()
 }
 
-fn area_of(i: &Item) -> Area {
-    let (w, h) = i.size.points();
-    Area::new(i.x, i.y, w, h)
-}
-
 /// Puts a widget down near `x`, `y`. On the grid it never covers another: it trades places with one of the same size,
 /// or takes the closest free spot.
 pub fn settle(l: &mut Layout, i: usize, x: f32, y: f32, snap: bool) {
     let old = (l.items[i].x, l.items[i].y);
     (l.items[i].x, l.items[i].y) = (x, y);
     if snap {
-        let me = area_of(&l.items[i]);
+        let me = l.items[i].area();
         let centre = (me.x + me.w / 2.0, me.y + me.h / 2.0);
         let under = l.items.iter().enumerate().position(|(n, o)| {
-            let a = area_of(o);
+            let a = o.area();
             n != i && o.size.points() == (me.w, me.h) && (a.x..a.right()).contains(&centre.0) && (a.y..a.bottom()).contains(&centre.1)
         });
         if let Some(o) = under {
@@ -357,7 +354,7 @@ pub fn settle(l: &mut Layout, i: usize, x: f32, y: f32, snap: bool) {
             (l.items[i].x, l.items[i].y) = free_spot(l, i, x, y);
         }
     }
-    tidy(l);
+    l.tidy();
 }
 
 /// The closest grid spot where item `i` covers nothing.
@@ -370,56 +367,12 @@ fn free_spot(l: &Layout, i: usize, x: f32, y: f32) -> (f32, f32) {
             let (px, py) = (cx as f32 * STEP, cy as f32 * STEP);
             let away = (px - x).powi(2) + (py - y).powi(2);
             let me = Area::new(px, py, w, h);
-            if best.is_none_or(|b| away < b.0) && !l.items.iter().enumerate().any(|(n, o)| n != i && area_of(o).overlaps(me)) {
+            if best.is_none_or(|b| away < b.0) && !l.items.iter().enumerate().any(|(n, o)| n != i && o.area().overlaps(me)) {
                 best = Some((away, px, py));
             }
         }
     }
     best.map_or((x, y), |b| (b.1, b.2))
-}
-
-/// Moves everything so the top left widget starts at zero.
-fn tidy(l: &mut Layout) {
-    let left = l.items.iter().map(|i| i.x).fold(f32::MAX, f32::min);
-    let top = l.items.iter().map(|i| i.y).fold(f32::MAX, f32::min);
-    for i in &mut l.items {
-        i.x -= left;
-        i.y -= top;
-    }
-}
-
-/// Adds a widget below the others, or beside them when there is a gap.
-pub fn add(l: &mut Layout, kind: Kind) -> usize {
-    let size = if kind.sizes().contains(&Size::Medium) { Size::Medium } else { kind.sizes()[0] };
-    l.items.push(Item { kind, size, x: 0.0, y: 0.0, parts: vec![] });
-    let i = l.items.len() - 1;
-    let bottom = l.items[..i].iter().map(|o| area_of(o).bottom() + GAP).fold(0.0, f32::max);
-    let last = l.items[..i].iter().max_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).expect("finite")).map(area_of);
-    // Next to a small widget at the bottom, there may be room for another.
-    let beside = last.map(|r| (r.right() + GAP, r.y)).filter(|(x, y)| {
-        let (w, h) = size.points();
-        let me = Area::new(*x, *y, w, h);
-        let wide = l.items[..i].iter().map(|o| area_of(o).right()).fold(0.0, f32::max);
-        me.right() <= wide + 0.5 && !l.items[..i].iter().any(|o| area_of(o).overlaps(me))
-    });
-    (l.items[i].x, l.items[i].y) = beside.unwrap_or((0.0, bottom));
-    i
-}
-
-/// Changes a widget's size and moves the ones it would now cover.
-pub fn resize(l: &mut Layout, i: usize, size: Size) {
-    l.items[i].size = size;
-    let mut placed = vec![i];
-    let mut rest: Vec<usize> = (0..l.items.len()).filter(|n| *n != i).collect();
-    rest.sort_by(|a, b| (l.items[*a].y, l.items[*a].x).partial_cmp(&(l.items[*b].y, l.items[*b].x)).expect("finite"));
-    for n in rest {
-        // Those below make room by moving down, and keep their order.
-        while let Some(o) = placed.iter().map(|p| area_of(&l.items[*p])).find(|o| o.overlaps(area_of(&l.items[n]))) {
-            l.items[n].y = o.bottom() + GAP;
-        }
-        placed.push(n);
-    }
-    tidy(l);
 }
 
 #[cfg(test)]
@@ -430,7 +383,7 @@ mod tests {
     fn no_overlap(l: &Layout) {
         for (a, x) in l.items.iter().enumerate() {
             for y in l.items.iter().skip(a + 1) {
-                assert!(!area_of(x).overlaps(area_of(y)), "{:?} covers {:?}", x.kind, y.kind);
+                assert!(!x.area().overlaps(y.area()), "{:?} covers {:?}", x.kind, y.kind);
             }
         }
         assert!(l.items.iter().all(|i| i.x >= 0.0 && i.y >= 0.0));
@@ -451,13 +404,13 @@ mod tests {
                 }
                 for size in start.items[i].kind.sizes() {
                     let mut l = start.clone();
-                    resize(&mut l, i, *size);
+                    l.resize(i, *size);
                     no_overlap(&l);
                 }
             }
             for k in Kind::CARDS {
                 let mut l = start.clone();
-                add(&mut l, k);
+                l.add(k);
                 no_overlap(&l);
             }
         }

@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 
 pub type Rgba = [u8; 4];
 
+/// The usual roundness of a widget.
+pub const RADIUS: f32 = 10.0;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub back: [u8; 3],
@@ -14,6 +17,38 @@ pub struct Look {
     pub solid: f32,
     /// One background behind all widgets instead of a card for each.
     pub joined: bool,
+    /// How round the corners are.
+    pub radius: f32,
+    /// A dark edge around letters, or a light one around dark letters, for when there is little background.
+    pub edge: bool,
+    /// Draws the graph as bars instead of a line.
+    pub bars: bool,
+    /// The frame time at the top of the graph. 0 picks one that suits the game.
+    pub graph_top: f32,
+}
+
+/// Colours of the user's own, in place of the ones in a set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Own {
+    pub back: Option<[u8; 3]>,
+    pub text: Option<[u8; 3]>,
+    pub muted: Option<[u8; 3]>,
+    pub accent: Option<[u8; 3]>,
+    pub bad: Option<[u8; 3]>,
+}
+
+impl Own {
+    pub fn over(&self, l: Look) -> Look {
+        Look {
+            back: self.back.unwrap_or(l.back),
+            text: self.text.unwrap_or(l.text),
+            muted: self.muted.unwrap_or(l.muted),
+            accent: self.accent.unwrap_or(l.accent),
+            bad: self.bad.unwrap_or(l.bad),
+            ..l
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -68,7 +103,19 @@ impl Colours {
             Colours::Black => (0x000000, 0xFFFFFF, 0xB8B8B8, 0xFFFFFF, 0xFF8A80),
             Colours::Paper => (0xF8FBFB, 0x12292E, 0x47626A, 0xA4460F, 0xB3261E),
         };
-        Look { back: h(back), text: h(text), muted: h(muted), accent: h(accent), bad: h(bad), solid, joined: false }
+        Look {
+            back: h(back),
+            text: h(text),
+            muted: h(muted),
+            accent: h(accent),
+            bad: h(bad),
+            solid,
+            joined: false,
+            radius: RADIUS,
+            edge: false,
+            bars: false,
+            graph_top: 0.0,
+        }
     }
 }
 

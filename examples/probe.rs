@@ -9,7 +9,7 @@ fn main() {
     let mut args = std::env::args().skip(1).map(|a| a.parse::<u32>().expect("numbers only"));
     let (pid, seconds) = (args.next().unwrap_or(0), args.next().unwrap_or(3));
     let mut s = sensors::Sensors::new();
-    let want = sensors::Want { busiest_thread: pid != 0 };
+    let want = gameoverlay::reading::Set::EVERYTHING;
     s.read(pid, want);
     let mut feed = (pid != 0).then(|| frames::Feed::new(pid, Instant::now()));
     let marks = (pid != 0).then(|| markers::Markers::start(pid)).flatten();

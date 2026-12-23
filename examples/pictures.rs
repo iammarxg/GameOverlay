@@ -5,13 +5,15 @@ use gameoverlay::{
     layout::{Layout, READY},
     live::Live,
     look::{Colours, Look},
+    reading::Units,
 };
 use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
 
 fn main() {
     let out = std::env::args().nth(1).expect("say where to put the pictures");
     let mut fonts = Fonts::default();
-    let o = cards::Options { fahrenheit: false, time: *b"21:48", minutes_played: 72 };
+    let units = Units { fahrenheit: false, time: *b"21:48", minutes_played: 72 };
+    let o = cards::Options { units, ..Default::default() };
     for joined in [false, true] {
         sheet(joined, &out, &mut fonts, &o);
     }
@@ -22,10 +24,18 @@ fn sheet(joined: bool, out: &str, fonts: &mut Fonts, o: &cards::Options) {
     for (i, r) in READY.iter().enumerate() {
         let l = Layout::ready(r.name).unwrap();
         let c = Colours::ALL[i % Colours::ALL.len()];
-        pics.push(cards::draw(&l, &Live::sample(4.0, [2, 1, 2, 3, 4, 1, 1, 2, 1][i % 9]), &Look { joined, ..c.look(0.85) }, o, fonts, 2.0, 640.0));
+        pics.push(cards::draw(
+            &l,
+            &Live::sample(4.0, [2, 1, 2, 3, 4, 1, 1, 2, 1, 2][i % 10]),
+            &Look { joined, ..c.look(0.85) },
+            o,
+            fonts,
+            2.0,
+            640.0,
+        ));
     }
     let (mut x, mut y, mut row) = (20, 20, 0);
-    let mut sheet = Pixmap::new(2000, 1900).unwrap();
+    let mut sheet = Pixmap::new(2000, 2900).unwrap();
     sheet.fill(Color::from_rgba8(70, 90, 140, 255));
     for p in &pics {
         if x + p.width() as i32 > 1980 {

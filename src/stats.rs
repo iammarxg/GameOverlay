@@ -15,15 +15,15 @@ pub struct Frame {
     pub latency: Option<f32>,
 }
 
-/// Lows look at the last five minutes, so one bad moment doesn't stay forever.
-const LOW_WINDOW: f64 = 300_000.0;
-/// What the graph, median and longest frame cover.
-const GRAPH_WINDOW: f64 = 10_000.0;
 const GRAPH_POINTS: usize = 160;
 /// Anything this long is a pause: a loading screen, or the game in the background.
 const PAUSE: f32 = 2_000.0;
 
 pub struct Stats {
+    /// What the graph, median and longest frame cover, in milliseconds.
+    span: f64,
+    /// What the lows cover. Not everything, or one bad moment would stay forever. 0 is the whole game.
+    low_span: f64,
     recent: VecDeque<Frame>,
     window: VecDeque<(f64, f32)>,
     lows: Histogram,
@@ -34,11 +34,31 @@ pub struct Stats {
 
 impl Default for Stats {
     fn default() -> Self {
-        Stats { recent: VecDeque::new(), window: VecDeque::new(), lows: Histogram::default(), stutters: 0, usual: 0.0, total: 0 }
+        Stats {
+            span: 10_000.0,
+            low_span: 300_000.0,
+            recent: VecDeque::new(),
+            window: VecDeque::new(),
+            lows: Histogram::default(),
+            stutters: 0,
+            usual: 0.0,
+            total: 0,
+        }
     }
 }
 
 impl Stats {
+    /// How far back to look: seconds for the graph, minutes for the lows, where 0 is the whole game.
+    pub fn cover(&mut self, graph_seconds: f32, low_minutes: f32) {
+        self.span = f64::from(graph_seconds) * 1000.0;
+        let low = f64::from(low_minutes) * 60_000.0;
+        if low != self.low_span {
+            // Frames that were let go can't come back, so the lows start over.
+            (self.low_span, self.lows) = (low, Histogram::default());
+            self.window.clear();
+        }
+    }
+
     pub fn push(&mut self, f: Frame) {
         if !f.ms.is_finite() || f.ms <= 0.0 || f.ms > PAUSE {
             return;
@@ -50,13 +70,16 @@ impl Stats {
         // Follows slow changes, and barely moves for one long frame.
         self.usual = if self.usual == 0.0 { f.ms } else { self.usual + (f.ms - self.usual).clamp(-self.usual, self.usual) * 0.05 };
         self.recent.push_back(f);
-        while self.recent.front().is_some_and(|o| f.at - o.at > GRAPH_WINDOW) {
+        while self.recent.front().is_some_and(|o| f.at - o.at > self.span) {
             self.recent.pop_front();
         }
-        self.window.push_back((f.at, f.ms));
         self.lows.add(f.ms);
+        if self.low_span == 0.0 {
+            return;
+        }
+        self.window.push_back((f.at, f.ms));
         while let Some(&(at, ms)) = self.window.front() {
-            if f.at - at <= LOW_WINDOW {
+            if f.at - at <= self.low_span {
                 break;
             }
             self.window.pop_front();
@@ -119,13 +142,13 @@ impl Stats {
         Some((v.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / v.len() as f32).sqrt() / mean)
     }
 
-    /// The last ten seconds as an even row of points. A long frame is never averaged away.
+    /// The last few seconds as an even row of points. A long frame is never averaged away.
     pub fn graph(&self) -> Vec<f32> {
         let Some(last) = self.recent.back() else { return vec![] };
-        let start = last.at - GRAPH_WINDOW;
+        let start = last.at - self.span;
         let mut points = vec![(0.0f32, 0u32, 0.0f32); GRAPH_POINTS];
         for f in &self.recent {
-            let i = (((f.at - start) / GRAPH_WINDOW * GRAPH_POINTS as f64) as usize).min(GRAPH_POINTS - 1);
+            let i = (((f.at - start) / self.span * GRAPH_POINTS as f64) as usize).min(GRAPH_POINTS - 1);
             let p = &mut points[i];
             *p = (p.0 + f.ms, p.1 + 1, p.2.max(f.ms));
         }
@@ -270,6 +293,19 @@ mod tests {
         let f = s.read(None).unwrap();
         assert!((f.low1.unwrap() - 100.0).abs() < 0.5, "{:?}", f.low1);
         assert_eq!(s.lows.count as usize, s.window.len());
+    }
+
+    #[test]
+    fn how_far_back_to_look_can_be_changed() {
+        let mut s = Stats::default();
+        s.cover(5.0, 0.0);
+        let end = feed(&mut s, 0.0, std::iter::repeat_n(50.0, 1200));
+        feed(&mut s, end, std::iter::repeat_n(10.0, 60_000));
+        assert!(s.window.is_empty() && s.lows.count == 61_200, "the whole game needs no list of frames");
+        assert!((s.read(None).unwrap().low1.unwrap() - 20.0).abs() < 0.2);
+        assert!((s.recent.back().unwrap().at - s.recent[0].at - 5000.0).abs() < 20.0);
+        s.cover(5.0, 1.0);
+        assert_eq!(s.read(None).unwrap().low1, None);
     }
 
     #[test]

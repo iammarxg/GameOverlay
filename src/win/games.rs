@@ -3,7 +3,8 @@ use super::{from_wide, wide};
 use std::path::Path;
 use windows_sys::Win32::System::Registry::*;
 
-/// Fullscreen programs that aren't games, and helpers that live in game folders.
+/// Programs that aren't games: helpers in game folders, tools that cover the screen to take a picture of it, and other
+/// overlays. The shortcut does nothing in them either.
 const NOT_GAMES: &[&str] = &[
     "applicationframehost",
     "arc",
@@ -18,8 +19,12 @@ const NOT_GAMES: &[&str] = &[
     "epicwebhelper",
     "explorer",
     "firefox",
-    "gameoverlay",
+    "flameshot",
+    "framekit",
     "gamebar",
+    "gameoverlay",
+    "greenshot",
+    "lightshot",
     "lockapp",
     "logonui",
     "losslessscaling",
@@ -27,17 +32,25 @@ const NOT_GAMES: &[&str] = &[
     "mpc-hc64",
     "mpv",
     "msedge",
+    "msiafterburner",
     "netflix",
+    "nvidia app",
+    "nvidia overlay",
     "obs64",
     "opera",
     "photos",
+    "picpick",
     "potplayermini64",
     "powerpnt",
     "presentmon",
+    "rtss",
     "screenclippinghost",
     "searchhost",
+    "sharex",
     "shellexperiencehost",
     "slideshow",
+    "snagit32",
+    "snagiteditor",
     "snippingtool",
     "spotify",
     "startmenuexperiencehost",
@@ -46,6 +59,7 @@ const NOT_GAMES: &[&str] = &[
     "textinputhost",
     "vivaldi",
     "vlc",
+    "vodka",
     "wallpaper32",
     "wallpaper64",
     "windowsterminal",
@@ -58,6 +72,29 @@ pub fn never_a_game(exe: &str) -> bool {
     let name = exe.to_lowercase();
     let name = name.trim_end_matches(".exe");
     NOT_GAMES.contains(&name) || ["launcher", "crashhandler", "crashreport", "setup", "installer", "updater"].iter().any(|w| name.contains(w))
+}
+
+/// What a program is called, if it is a game: it came from a game store, or Windows knows it. Covering the whole screen
+/// isn't enough. Screenshot tools and videos do that too.
+pub fn recognise(path: &str) -> Option<String> {
+    if never_a_game(super::process::exe_name(path)) {
+        return None;
+    }
+    from_store(path).or_else(|| known_to_windows(path).then(|| name_from_file(path)))
+}
+
+/// Windows notes every game it sees for its Game Bar, with a number from its own list of games. Programs it only guesses
+/// about have no number.
+fn known_to_windows(path: &str) -> bool {
+    let root = r"System\GameConfigStore\Children";
+    let mut found = false;
+    subkeys(HKEY_CURRENT_USER, root, |name| {
+        let sub = format!("{root}\\{name}");
+        found = registry_text(HKEY_CURRENT_USER, &sub, "MatchedExeFullPath").is_some_and(|p| p.eq_ignore_ascii_case(path))
+            && registry_text(HKEY_CURRENT_USER, &sub, "TitleId").is_some_and(|t| !t.is_empty());
+        !found
+    });
+    found
 }
 
 /// The game's name when the program sits in a game store's folder.
@@ -126,28 +163,35 @@ fn epic_name(path: &str) -> Option<String> {
 
 fn gog_name(path: &str) -> Option<String> {
     let root = r"SOFTWARE\WOW6432Node\GOG.com\Games";
-    let mut key: HKEY = std::ptr::null_mut();
-    if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide(root).as_ptr(), 0, KEY_READ, &mut key) } != 0 {
-        return None;
-    }
     let mut found = None;
+    subkeys(HKEY_LOCAL_MACHINE, root, |name| {
+        let sub = format!("{root}\\{name}");
+        if registry_text(HKEY_LOCAL_MACHINE, &sub, "path").is_some_and(|p| inside(path, &p)) {
+            found = registry_text(HKEY_LOCAL_MACHINE, &sub, "gameName");
+            return false;
+        }
+        true
+    });
+    found
+}
+
+/// Goes through the keys below `path` until `each` says to stop.
+fn subkeys(root: HKEY, path: &str, mut each: impl FnMut(&str) -> bool) {
+    let mut key: HKEY = std::ptr::null_mut();
+    if unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ, &mut key) } != 0 {
+        return;
+    }
     for i in 0.. {
         let mut name = [0u16; 128];
         let mut n = 128;
         let r = unsafe {
             RegEnumKeyExW(key, i, name.as_mut_ptr(), &mut n, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
         };
-        if r != 0 {
-            break;
-        }
-        let sub = format!("{root}\\{}", from_wide(&name));
-        if registry_text(HKEY_LOCAL_MACHINE, &sub, "path").is_some_and(|p| inside(path, &p)) {
-            found = registry_text(HKEY_LOCAL_MACHINE, &sub, "gameName");
+        if r != 0 || !each(&from_wide(&name)) {
             break;
         }
     }
     unsafe { RegCloseKey(key) };
-    found
 }
 
 pub fn registry_text(root: HKEY, path: &str, name: &str) -> Option<String> {
@@ -273,9 +317,13 @@ mod tests {
 
     #[test]
     fn everyday_programs_are_not_games() {
-        for p in ["chrome.exe", "VLC.exe", "EpicGamesLauncher.exe", "UnityCrashHandler64.exe", "GameOverlay.exe"] {
+        for p in ["chrome.exe", "VLC.exe", "EpicGamesLauncher.exe", "UnityCrashHandler64.exe", "GameOverlay.exe", "ShareX.exe", "vodka-launcher.exe"]
+        {
             assert!(never_a_game(p), "{p}");
         }
+        assert_eq!(recognise(r"X:\none\steamapps\common\ShareX\ShareX.exe"), None, "it is on Steam too");
+        assert_eq!(recognise(r"C:\Program Files\Some Tool\tool.exe"), None);
+        assert_eq!(recognise(r"X:\none\steamapps\common\Some Game\game.exe").as_deref(), Some("Some Game"));
         for p in ["cs2.exe", "PRAGMATA.exe", "hl.exe", "Subnautica.exe", "portal2.exe"] {
             assert!(!never_a_game(p), "{p}");
         }
