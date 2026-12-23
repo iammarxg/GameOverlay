@@ -4,7 +4,7 @@ use super::frames::{self, Feed, State};
 use super::process::{self, Alive, Snapshot};
 use super::sensors::Sensors;
 use super::window::{Front, Overlay, front, refresh_rate};
-use super::{games, ipc, keys, markers::Markers, tray, wide};
+use super::{games, ipc, keys, markers::Markers, textures::Textures, tray, wide};
 use crate::canvas::Fonts;
 use crate::cards::{Options, arrange, draw};
 use crate::config::{self, Config, GameChoice};
@@ -46,6 +46,7 @@ struct Watched {
     refresh: f32,
     feed: Feed,
     markers: Option<Markers>,
+    textures: Option<Textures>,
     stats: Stats,
     state: FramesState,
     api: Option<String>,
@@ -336,7 +337,8 @@ impl Background {
             self.sensors.ask(None);
         }
         let latency = shows && layout.as_ref().is_some_and(|l| l.has(Reading::Latency));
-        let live = self.collect(latency);
+        let drawn = listening || layout.as_ref().is_some_and(|l| l.has(Reading::RenderResolution));
+        let live = self.collect(latency, drawn);
         if listening {
             if self.board.is_none() {
                 self.board = ipc::Board::writer();
@@ -417,6 +419,7 @@ impl Background {
             refresh: refresh_rate(f.hwnd),
             feed: Feed::new(f.pid, since),
             markers: None,
+            textures: None,
             stats: Stats::default(),
             state: FramesState::Starting,
             api: None,
@@ -430,7 +433,7 @@ impl Background {
         .map(|c| self.config = c);
     }
 
-    fn collect(&mut self, latency: bool) -> Live {
+    fn collect(&mut self, latency: bool, drawn: bool) -> Live {
         let pc = self.sensors.latest();
         let Some(g) = &mut self.game else { return Live { pc, ..Default::default() } };
         // A game the overlay is switched off for isn't read either.
@@ -438,11 +441,16 @@ impl Background {
             if g.markers.is_none() {
                 g.markers = Markers::start(g.pid);
             }
+            match &g.textures {
+                None if drawn => g.textures = Textures::start(g.pid, process::age(g.pid)),
+                Some(_) if !drawn => g.textures = None,
+                _ => {}
+            }
             g.stats.cover(self.config.graph_seconds, self.config.low_minutes);
             g.read(latency);
         } else {
             g.feed.pause();
-            g.markers = None;
+            (g.markers, g.textures) = (None, None);
         }
         // Some protected games refuse to be waited for, so look for them in the list of running programs.
         if g.alive.is_none() && g.since.elapsed() > Duration::from_secs(3) {
@@ -462,6 +470,7 @@ impl Background {
             let t = "This game has the screen to itself, so the overlay can't be seen. Borderless mode in the game's settings fixes that.";
             self.tray.say(&g.name, t);
         }
+        let shown = (g.area.w as u32, g.area.h as u32);
         Live {
             limit: frames.map(|f| limit(&g.stats, &f, &pc, g.refresh)).unwrap_or_default(),
             frames,
@@ -473,7 +482,8 @@ impl Background {
                 pid: g.pid,
                 api: g.api.clone(),
                 present_mode: g.feed.present_mode.clone(),
-                resolution: Some((g.area.w as u32, g.area.h as u32)),
+                resolution: Some(shown),
+                drawn: g.textures.as_ref().and_then(|t| t.drawn(shown)),
             }),
             pc,
         }
@@ -494,7 +504,7 @@ impl Watched {
     fn read(&mut self, latency: bool) {
         let (front, stats) = (self.front, &mut self.stats);
         // Games slow down on purpose in the background; that isn't stutter.
-        self.feed.read(latency, |f| {
+        self.feed.read(latency || stats.needs_screen(), |f| {
             if front {
                 stats.push(f);
             }

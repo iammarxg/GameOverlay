@@ -190,7 +190,7 @@ impl Card<'_, '_> {
             (Kind::Fps, Size::Large | Size::Tall) => self.fps_large(shown),
             (Kind::FrameTime, s) => self.frame_time(s, shown),
             (Kind::Limit, _) => self.limit(),
-            (Kind::Graphics, _) => self.graphics(shown),
+            (Kind::Graphics, Size::Medium) => self.graphics(shown),
             (Kind::Vram | Kind::Memory, Size::Medium) => self.meter(i.kind, shown),
             (Kind::List, _) => self.rows(11.0, shown, Reading::full_name),
             (_, Size::Small) => {
@@ -445,19 +445,41 @@ impl Card<'_, '_> {
     }
 
     fn graphics(&mut self, shown: &[Reading]) {
+        if shown.contains(&Reading::RenderResolution) {
+            return self.upscaled(shown);
+        }
         let c = self.cell(shown[0]);
         let title = if c.known() { c.text() } else { self.o.name(shown[0], "Graphics").to_string() };
-        let said = |r: &Reading| {
-            let c = self.cell(*r);
-            match r {
-                Reading::Generated if self.generation().is_none() => None,
-                Reading::Generated => Some(format!("{} frames", c.text())),
-                _ => c.known().then(|| c.text()),
-            }
-        };
-        let under: Vec<String> = shown[1..].iter().filter_map(said).collect();
+        let under: Vec<String> = shown[1..].iter().filter_map(|r| self.said(*r)).collect();
         let col = self.colour(shown[0], &Cell { value: title.clone(), ..c }, self.text_col());
         self.two_lines(&title, &under.join(", "), col);
+    }
+
+    /// Two resolutions are too long for one line, so each gets its own, below what else there is to say.
+    fn upscaled(&mut self, shown: &[Reading]) {
+        let (sizes, rest): (Vec<Reading>, Vec<Reading>) = shown.iter().partition(|r| matches!(r, Reading::Resolution | Reading::RenderResolution));
+        let said: Vec<(Reading, String)> = rest.into_iter().filter_map(|r| self.said(r).map(|s| (r, s))).collect();
+        let step = (self.r.h - 22.0 - Fonts::cap(SMALL)) / 2.0;
+        if let Some((r, title)) = said.first() {
+            let (left, right, room, muted) = (self.left(), self.right(), self.width(), self.muted());
+            let col = self.colour(*r, &self.cell(*r), self.text_col());
+            let others: Vec<&str> = said[1..].iter().map(|s| s.1.as_str()).collect();
+            let w = self.write(right, 11.0, &others.join(", "), Face::Regular, SMALL, muted, Align::Right, room * 0.45);
+            self.write(left, 11.0, title, Face::Strong, SMALL, col, Align::Left, room - w - 5.0);
+        }
+        let first = if said.is_empty() { 0 } else { 3 - sizes.len() };
+        for (i, r) in sizes.into_iter().enumerate() {
+            self.row(11.0 + step * (first + i) as f32, r, if r == Reading::Resolution { "Screen" } else { "Rendered" });
+        }
+    }
+
+    /// One reading of the graphics widget in words, if there is something to say.
+    fn said(&self, r: Reading) -> Option<String> {
+        let c = self.cell(r);
+        match r {
+            Reading::Generated => self.generation().map(|_| format!("{} frames", c.text())),
+            _ => c.known().then(|| c.text()),
+        }
     }
 
     /// How full the memory is, as a line that fills up.

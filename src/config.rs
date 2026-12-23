@@ -117,8 +117,8 @@ impl Default for Config {
     }
 }
 
-/// 2: games start switched off.
-const VERSION: u32 = 2;
+/// 2: games start switched off. 3: the graphics widget also shows the render resolution.
+const VERSION: u32 = 3;
 
 impl Config {
     pub fn look(&self) -> Look {
@@ -188,6 +188,14 @@ impl Config {
         if self.version < 2 {
             // The first beta added whatever covered the screen, switched on. Only what the user set up is kept.
             self.games.retain(|_, g| !g.show || g.layout.is_some() || g.place.is_some());
+        }
+        if self.version < 3 {
+            use crate::reading::Reading::{RenderResolution, Resolution};
+            for i in self.layouts.iter_mut().flat_map(|l| &mut l.items).filter(|i| i.kind == crate::layout::Kind::Graphics) {
+                if let (Some(at), false) = (i.show.iter().position(|r| *r == Resolution), i.show.contains(&RenderResolution)) {
+                    i.show.insert(at + 1, RenderResolution);
+                }
+            }
         }
         self.version = VERSION;
         self
@@ -401,6 +409,19 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"scale": 99, "speed": 0, "unknown": 1}"#).unwrap();
         let c = c.tidy();
         assert_eq!((c.scale, c.speed, c.auto, c.version), (3.0, 0.5, false, VERSION));
+    }
+
+    #[test]
+    fn the_graphics_widget_gains_the_render_resolution_once() {
+        use crate::reading::Reading::*;
+        let old = r#"{"version": 2, "layouts": [{"name": "Mine", "items": [
+            {"kind": "Graphics", "size": "Medium", "x": 0, "y": 0, "show": ["Api", "Resolution", "Generated"]},
+            {"kind": "List", "size": "Medium", "x": 0, "y": 82, "show": ["Resolution"]}]}]}"#;
+        let mut c = serde_json::from_str::<Config>(old).unwrap().tidy();
+        assert_eq!(c.layouts[0].items[0].show, [Api, Resolution, RenderResolution, Generated]);
+        assert_eq!(c.layouts[0].items[1].show, [Resolution], "a list shows what was picked for it");
+        c.layouts[0].items[0].show.remove(2);
+        assert_eq!(c.tidy().layouts[0].items[0].show, [Api, Resolution, Generated], "switched off stays off");
     }
 
     #[test]

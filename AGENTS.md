@@ -63,6 +63,8 @@ MisfireSensors                     optional Windows service (--sensors), runs on
 | `src/config.rs` | What the user chose, and moving old settings files along |
 | `src/win/background.rs` | The overlay's main loop: `tick`, `follow`, `collect`, `paint` |
 | `src/win/frames.rs`, `markers.rs` | PresentMon, and counting really rendered frames through Reflex |
+| `src/win/textures.rs` | The resolution a game really draws at, before DLSS, FSR or XeSS |
+| `src/win/events.rs` | Listening to what programs report to Windows, for `markers.rs` and `textures.rs` |
 | `src/win/sensors.rs`, `gpu.rs`, `deep.rs` | NVIDIA and everything general, other cards, and what needs the driver |
 | `src/win/games.rs` | What is a game, what it's called, which anti-cheat it has |
 | `src/win/window.rs` | The overlay's see-through window |
@@ -104,7 +106,11 @@ cargo run --release --example cost -- frames third_party/presentmon/PresentMon-2
 cargo run --release --example cost -- start third_party/presentmon/PresentMon-2.6.1-x64.exe
 ```
 
-Close games and builds first, and never run two measurements at once. `tools/measure_on_screen.py` checks what the
+`examples/textures.rs` does the same for finding the render resolution: `cargo run --release --example textures -- 12 40000`, where
+12 is the DirectX version and 40000 how many textures the pretend game holds.
+
+Close games and builds first, and never run two measurements at once. Measure from another process than the one that draws: listening from
+inside made the pretend game wait 15 ms for no reason, and hid a real 2 ms. `tools/measure_on_screen.py` checks what the
 overlay window does to a fullscreen game. It takes over the screen for a minute, so ask whoever is sitting there.
 
 `cargo run --example probe` prints what this PC reports. With a process id it also reads that program's frames.
@@ -134,6 +140,11 @@ the shortcut does nothing in those programs, and VODKA, which draws the game its
 
 - In layered windows Windows expects premultiplied BGRA, and `UpdateLayeredWindow` replaces the whole picture.
 - A game can take a while to show its first frame, so silence from PresentMon isn't a failure at first.
+- With DLSS frame generation on an RTX 50 card, a game hands its frames over in bunches (32 ms, 1 ms, 0.3 ms) and the card spaces them out.
+  Timed by when they are handed over, that is 28 stutters a second and a median of 1 ms. `Stats` notices bunches and goes by the time on the screen,
+  and `Feed` then follows frames that far. Frames whose time on the screen isn't known don't count.
+- Asking Windows for the list of a game's textures stops the game from making anything until the list is done. It froze a real one for 231 ms. Only do it
+  in a game's first seconds (`textures.rs`). Listening for new ones is fine.
 - The permission to read frames may only count after signing out and in again. The app says so (`Allowed::AfterSignIn`).
 - The settings window keeps running while nobody touches it, because the preview moves. Anything it draws costs power.
 - Popups in the settings window belong to egui layers. A click on something scrolled out of view does nothing, so tests

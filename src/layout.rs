@@ -106,7 +106,8 @@ impl Kind {
             Kind::Gpu => &[Small, Medium, Large, Tall],
             Kind::Cpu => &[Small, Medium, Large],
             Kind::Vram | Kind::Memory | Kind::Battery => &[Small, Medium],
-            Kind::Limit | Kind::Graphics => &[Medium],
+            Kind::Graphics => &[Medium, Large],
+            Kind::Limit => &[Medium],
             Kind::Latency | Kind::Clock => &[Small],
             Kind::List => &[Medium, Large, Tall, Tallest],
             // Medium is as wide as what it shows, wide goes across the screen.
@@ -168,7 +169,7 @@ impl Kind {
             (Kind::Cpu, _) => vec![CpuLoad, CpuBusiest, CpuTemp, CpuPower, CpuClock, CpuFan],
             (Kind::Memory, Size::Small) => vec![RamShare, RamUsed],
             (Kind::Memory, _) => vec![RamUsed],
-            (Kind::Graphics, _) => vec![Api, Resolution, Generated],
+            (Kind::Graphics, _) => vec![Api, Resolution, RenderResolution, Generated],
             (Kind::Battery, _) => vec![Battery, BatteryTime, BatteryPower],
             (Kind::Clock, _) => vec![Time, Played],
             (Kind::List, Size::Medium) => vec![Fps, GpuTemp, CpuTemp],

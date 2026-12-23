@@ -34,7 +34,8 @@ GitHub builds every release from this code and posts it under [Releases](https:/
 |---|---|
 | FPS, average, 1% and 0.1% lows, frame time graph, latency, what limits the frame rate | Recordings and JSON export |
 | GPU, CPU, VRAM, memory, battery, clock | Installer |
-| 43 readings, each with its own switch, name, colour and warning | Exclusive fullscreen in old games |
+| The resolution a game draws at before DLSS, FSR or XeSS, in DirectX 11 and 12 | |
+| 44 readings, each with its own switch, name, colour and warning | Exclusive fullscreen in old games |
 | Ten layouts, from a vertical column to a thin bar, and your own | Second screens, phones, USB displays |
 | A setting for each game: on or off, layout, position | Linux, handhelds, macOS |
 | Separate cards or one panel, nine colour sets or your own | |
@@ -63,6 +64,9 @@ Every reading was measured on its own, against doing nothing, with `examples/cos
 - No sensor changed frame times by a measurable amount: all within 0.06 ms at 4.2 ms a frame.
 - PresentMon can also follow the graphics card's work. Switching that on froze the test game for 20 to 44 ms every time, so this app never does.
 - Reading frames added at most 0.02 ms a frame, at about 1,000 FPS.
+- Finding the render resolution means listening for the textures a game makes. That costs a game about 0.001 ms for each one, and most make few while
+  you play. The textures it already has are only asked for in its first 15 seconds, because the list holds a game up for a moment: 1 to 3 ms with 5,000
+  textures, about 35 ms with 40,000. Measured with `examples/textures.rs`.
 - The overlay on top of a borderless fullscreen test game changed nothing measurable. Windows kept sending the game's picture straight to the screen
   in every frame, and the median frame took 3.61 ms both with and without the overlay. `tools/measure_on_screen.py` repeats this on your PC.
 - Not measured yet: the driver part, AMD and Intel cards, variable refresh rate, HDR, and more than one screen.

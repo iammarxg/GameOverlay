@@ -23,7 +23,10 @@ pub struct Game {
     pub api: Option<String>,
     /// How Windows puts the game on the screen, in PresentMon's words.
     pub present_mode: Option<String>,
+    /// What is on the screen.
     pub resolution: Option<(u32, u32)>,
+    /// What the game draws before DLSS, FSR or XeSS make it bigger. `None` when it's the same, or can't be found out.
+    pub drawn: Option<(u32, u32)>,
 }
 
 /// Why there are or aren't frame numbers.
@@ -173,6 +176,7 @@ impl Live {
                 api: Some("DirectX 12".into()),
                 present_mode: Some("Hardware: Independent Flip".into()),
                 resolution: Some((2560, 1440)),
+                drawn: Some((1707, 960)),
             }),
             frames: Some(Frames {
                 fps: rendered * factor,

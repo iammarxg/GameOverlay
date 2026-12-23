@@ -42,14 +42,21 @@ Where their MIT code solves a hard part, reuse it with credit instead of writing
 
 | Technology | From outside the game | State |
 |---|---|---|
-| DLSS frame generation | [NVIDIA requires Reflex markers](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md) in every game that has it. The markers [carry a frame number](https://github.com/NVIDIA-RTX/Streamline/blob/main/source/plugins/sl.pcl/pclstats.h) that Windows lets other programs read, so counting them gives the rendered rate. FastestMon already [estimates it from these markers](https://github.com/Ruventium/FastestMon/blob/HEAD/docs/GUIDE.md). | To prove how exact it is |
+| DLSS frame generation | [NVIDIA requires Reflex markers](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md) in every game that has it. The markers [carry a frame number](https://github.com/NVIDIA-RTX/Streamline/blob/main/source/plugins/sl.pcl/pclstats.h) that Windows lets other programs read, so counting them gives the rendered rate. FastestMon already [estimates it from these markers](https://github.com/Ruventium/FastestMon/blob/HEAD/docs/GUIDE.md). | Works in one game with 3x, comparing it with the game's own count is still to do. On RTX 50 cards the frames arrive in bunches, so smoothness is timed on the screen |
 | XeSS frame generation, AMD AFMF | PresentMon [labels each frame](https://github.com/GameTechDev/PresentMon/releases/tag/v2.3.0) | To prove |
 | FSR frame generation | Labelled by [AMD's newer DX12 version](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/main/Kits/FidelityFX/docs/techniques/frame-interpolation-swap-chain.md). PresentMon's development code reads it, 2.6.1 doesn't yet. | To prove, newer games only |
 | NVIDIA Smooth Motion, Lossless Scaling | No reliable signal found | Show "can't tell" |
 
 **DLSS, FSR and XeSS upscaling.** The files a game has loaded show what it could use, not what is on. NVIDIA's driver also
 [reports DLSS state for a process](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h), including mode and scale, when the
-setting is overridden in the NVIDIA app. There is no general way to read the internal resolution from outside.
+setting is overridden in the NVIDIA app.
+
+- Checked: DirectX 11 and 12 tell Windows the size of every texture a game makes. The size most of them share, and that has a depth texture, is the
+  one the game draws at. In a real game with DLSS Quality at 2560×1440 it was 1712×960 in 168 textures, against 53 at the full size.
+- Checked: listening costs about 0.001 ms for each texture made or freed. Asking for the ones that exist already froze that game for 231 ms, so it is only
+  done in a game's first 15 seconds. A game that was running before shows its render resolution once its graphics settings change.
+- Not possible this way: Vulkan and OpenGL, and the size of each moment with dynamic resolution.
+- Which upscaler is on isn't shown yet. The driver only says so for DLSS.
 
 **Drawing.** A small see-through window that clicks pass through, redrawn only when a number changes.
 

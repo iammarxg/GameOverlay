@@ -6,25 +6,90 @@ use std::collections::VecDeque;
 /// One frame, as reported from outside the game. Times are in milliseconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Frame {
+    /// When the game handed it over.
     pub at: f64,
-    /// Since the frame before it.
+    /// Since the frame before it was handed over.
     pub ms: f32,
+    /// Since the frame before it appeared on the screen. Only known when frames are followed that far.
+    pub shown: Option<f32>,
     /// Made by the graphics driver rather than drawn by the game.
     pub generated: bool,
-    /// From the start of the game's work on it to the screen.
+    /// How long the game worked on it before handing it over, and how long it then took to appear on the screen.
+    pub work: Option<f32>,
+    pub wait: Option<f32>,
+    /// How long it took from input to screen, in the game's own words.
     pub latency: Option<f32>,
+}
+
+/// What is remembered of a frame.
+struct Kept {
+    at: f64,
+    /// How long it lasted for whoever is watching.
+    ms: f32,
+    generated: bool,
+    stutter: bool,
+    /// In the game's own words, and worked out from outside.
+    told: Option<f32>,
+    latency: Option<f32>,
 }
 
 const GRAPH_POINTS: usize = 160;
 /// Anything this long is a pause: a loading screen, or the game in the background.
 const PAUSE: f32 = 2_000.0;
 
+/// Notices games that hand frames over in bunches. With frame generation on a recent card, three frames can arrive within
+/// 2 ms, then nothing for 30, while the card shows them evenly. The time between handing over says nothing then.
+#[derive(Default)]
+struct Bunches {
+    last: VecDeque<f32>,
+    found: bool,
+}
+
+impl Bunches {
+    const LOOK: usize = 32;
+
+    /// Anything shorter than this belongs with the frame before it.
+    fn joined(&self) -> f32 {
+        0.35 * self.mean()
+    }
+    fn mean(&self) -> f32 {
+        self.last.iter().sum::<f32>() / self.last.len().max(1) as f32
+    }
+    /// True at the moment bunches begin or end.
+    fn notice(&mut self, f: &Frame) -> bool {
+        if self.last.len() == Self::LOOK {
+            self.last.pop_front();
+        }
+        // A frame the driver made was never handed over by the game.
+        self.last.push_back(if f.generated { 0.0 } else { f.ms });
+        if self.last.len() < Self::LOOK {
+            return false;
+        }
+        let short = self.joined();
+        let (mut joined, mut run, mut longest) = (0, 0, 0);
+        for ms in &self.last {
+            run = if *ms < short { run + 1 } else { 0 };
+            joined += usize::from(run > 0);
+            longest = longest.max(run);
+        }
+        let before = self.found;
+        // Many short frames in a row are no bunch: the game simply got faster, after a loading screen for example.
+        self.found = joined * 4 >= Self::LOOK && longest < 6 || before && joined * 10 >= Self::LOOK;
+        self.found != before
+    }
+}
+
 pub struct Stats {
     /// What the graph, median and longest frame cover, in milliseconds.
     span: f64,
     /// What the average and the lows cover. Not everything, or one bad moment would stay forever. 0 is the whole game.
     low_span: f64,
-    recent: VecDeque<Frame>,
+    recent: VecDeque<Kept>,
+    /// The time of the newest frame, whether it counted or not.
+    now: f64,
+    bunches: Bunches,
+    /// When work began on the bunch that is coming in.
+    began: Option<f64>,
     window: VecDeque<(f64, f32)>,
     lows: Histogram,
     stutters: u32,
@@ -38,6 +103,9 @@ impl Default for Stats {
             span: 10_000.0,
             low_span: 300_000.0,
             recent: VecDeque::new(),
+            now: 0.0,
+            bunches: Bunches::default(),
+            began: None,
             window: VecDeque::new(),
             lows: Histogram::default(),
             stutters: 0,
@@ -59,25 +127,54 @@ impl Stats {
         }
     }
 
+    /// True when only the moment a frame appears on the screen says how smooth the game is.
+    pub fn needs_screen(&self) -> bool {
+        self.bunches.found
+    }
+
     pub fn push(&mut self, f: Frame) {
         if !f.ms.is_finite() || f.ms <= 0.0 || f.ms > PAUSE {
             return;
         }
-        self.total += 1;
-        if self.total > 60 && is_long(f.ms, self.usual) {
-            self.stutters += 1;
+        self.now = f.at;
+        if self.bunches.notice(&f) {
+            if self.bunches.found {
+                // The frames that gave it away were counted by the wrong clock.
+                self.forget(Bunches::LOOK);
+            }
+            self.usual = self.bunches.mean();
+            self.began = None;
         }
+        let mut latency = f.work.zip(f.wait).map(|(work, wait)| work + wait).filter(|_| !f.generated);
+        if self.bunches.found && !f.generated {
+            // The frame the game drew itself comes last in its bunch, after the ones made to lead up to it.
+            if f.ms >= self.bunches.joined() {
+                self.began = f.work.map(|work| f.at - f64::from(work));
+            } else if let Some(before) = self.recent.back_mut() {
+                before.latency = None;
+            }
+            latency = self.began.zip(f.wait).map(|(began, wait)| (f.at - began) as f32 + wait);
+        }
+        // Without the time on the screen there is nothing to go by, and a guess would show up as a stutter.
+        let Some(ms) = (if self.bunches.found { f.shown } else { Some(f.ms) }) else { return };
+        if !ms.is_finite() || ms <= 0.0 || ms > PAUSE {
+            return;
+        }
+        self.total += 1;
+        let stutter = self.total > 60 && is_long(ms, self.usual);
+        self.stutters += u32::from(stutter);
         // Follows slow changes, and barely moves for one long frame.
-        self.usual = if self.usual == 0.0 { f.ms } else { self.usual + (f.ms - self.usual).clamp(-self.usual, self.usual) * 0.05 };
-        self.recent.push_back(f);
+        self.usual = if self.usual == 0.0 { ms } else { self.usual + (ms - self.usual).clamp(-self.usual, self.usual) * 0.05 };
+        let sane = |v: &f32| *v > 0.0 && *v < 1000.0;
+        self.recent.push_back(Kept { at: f.at, ms, generated: f.generated, stutter, told: f.latency.filter(sane), latency: latency.filter(sane) });
         while self.recent.front().is_some_and(|o| f.at - o.at > self.span) {
             self.recent.pop_front();
         }
-        self.lows.add(f.ms);
+        self.lows.add(ms);
         if self.low_span == 0.0 {
             return;
         }
-        self.window.push_back((f.at, f.ms));
+        self.window.push_back((f.at, ms));
         while let Some(&(at, ms)) = self.window.front() {
             if f.at - at <= self.low_span {
                 break;
@@ -87,22 +184,28 @@ impl Stats {
         }
     }
 
-    fn last_second(&self) -> impl Iterator<Item = &Frame> {
-        let end = self.recent.back().map_or(0.0, |f| f.at);
-        self.recent.iter().rev().take_while(move |f| end - f.at < 1000.0)
+    /// Takes the newest frames out of every number again.
+    fn forget(&mut self, frames: usize) {
+        for _ in 0..frames {
+            let Some(k) = self.recent.pop_back() else { return };
+            self.stutters -= u32::from(k.stutter);
+            if self.low_span == 0.0 || self.window.pop_back().is_some() {
+                self.lows.remove(k.ms);
+            }
+        }
+    }
+
+    fn last_second(&self) -> impl Iterator<Item = &Kept> {
+        self.recent.iter().rev().take_while(move |f| self.now - f.at < 1000.0)
     }
 
     /// `drawn` is how many frames a second the game says it started, when it says so.
     pub fn read(&self, drawn: Option<f32>) -> Option<Frames> {
-        let (mut n, mut own, mut time, mut lat, mut lats) = (0u32, 0u32, 0.0f32, 0.0f32, 0u32);
+        let (mut n, mut own, mut time) = (0u32, 0u32, 0.0f32);
         for f in self.last_second() {
             n += 1;
             own += u32::from(!f.generated);
             time += f.ms;
-            if let Some(l) = f.latency {
-                lat += l;
-                lats += 1;
-            }
         }
         if n < 2 || time <= 0.0 {
             return None;
@@ -116,6 +219,13 @@ impl Stats {
         } else {
             (None, Generation::Unknown)
         };
+        // Frame generation that spaces its frames itself hides when the game began each one. Only the game can tell then.
+        let hidden = own == n && !self.bunches.found && matches!(generation, Generation::On(_));
+        let mean = |of: fn(&Kept) -> Option<f32>| {
+            let (n, sum) = self.last_second().filter_map(of).fold((0, 0.0), |(n, sum), v| (n + 1, sum + v));
+            (n > 0).then(|| sum / n as f32)
+        };
+        let latency = mean(|f| f.told).or_else(|| mean(|f| f.latency).filter(|_| !hidden));
         let mut sorted: Vec<f32> = self.recent.iter().map(|f| f.ms).collect();
         sorted.sort_by(f32::total_cmp);
         Some(Frames {
@@ -129,7 +239,7 @@ impl Stats {
             low1: self.lows.slowest(0.01, 1000).map(|ms| 1000.0 / ms),
             low01: self.lows.slowest(0.001, 10_000).map(|ms| 1000.0 / ms),
             stutters: self.stutters,
-            latency: (lats > 0).then(|| lat / lats as f32),
+            latency,
         })
     }
 
@@ -194,8 +304,11 @@ impl Histogram {
     }
     fn remove(&mut self, ms: f32) {
         let b = &mut self.bins[Self::bin(ms).min(BINS - 1)];
-        *b = if b.0 <= 1 { (0, 0.0) } else { (b.0 - 1, b.1 - f64::from(ms)) };
-        self.count = self.count.saturating_sub(1);
+        if b.0 == 0 {
+            return;
+        }
+        *b = if b.0 == 1 { (0, 0.0) } else { (b.0 - 1, b.1 - f64::from(ms)) };
+        self.count -= 1;
     }
     /// Added up only when it is asked for, so a frame costs nothing extra.
     fn average(&self) -> Option<f32> {
@@ -363,11 +476,114 @@ mod tests {
     fn frame_generation_from_marked_frames() {
         let mut s = Stats::default();
         for i in 0..400 {
-            s.push(Frame { at: f64::from(i) * 5.0, ms: 5.0, generated: i % 2 == 1, ..Default::default() });
+            s.push(Frame { at: f64::from(i) * 5.0, ms: 5.0, shown: Some(5.0), generated: i % 2 == 1, ..Default::default() });
         }
         let f = s.read(None).unwrap();
         assert!((f.rendered.unwrap() - 100.0).abs() < 1.0);
         assert!(matches!(f.generation, Generation::On(x) if (x - 2.0).abs() < 0.05));
+    }
+
+    /// What 3x frame generation looks like on a recent card: three frames at once, shown evenly by the card.
+    fn bunches(s: &mut Stats, start: f64, count: usize, factor: usize, own: f32, screen: bool) -> f64 {
+        let mut at = start;
+        for i in 0..count * factor {
+            let (first, place) = (i % factor == 0, (i % factor) as f32);
+            let ms = if first { own - 0.5 * (factor - 1) as f32 } else { 0.5 };
+            let step = own / factor as f32;
+            at += f64::from(ms);
+            let shown = screen.then_some(step);
+            let wait = screen.then_some(10.0 + place * (step - 0.5));
+            s.push(Frame { at, ms, shown, work: Some(ms - 0.1), wait, ..Default::default() });
+        }
+        at
+    }
+
+    #[test]
+    fn frames_handed_over_in_bunches_are_timed_on_the_screen() {
+        for factor in [2, 3, 4] {
+            let mut s = Stats::default();
+            let end = bunches(&mut s, 0.0, 600, factor, 32.0, true);
+            let step = 32.0 / factor as f32;
+            let f = s.read(Some(31.25)).unwrap();
+            assert!(s.needs_screen());
+            assert_eq!(f.stutters, 0, "{factor}x");
+            assert!((f.fps - 1000.0 / step).abs() < 0.5, "{factor}x {}", f.fps);
+            assert!((f.median - step).abs() < 0.01 && (f.longest - step).abs() < 0.01, "{factor}x {} {}", f.median, f.longest);
+            assert!((f.low1.unwrap() - 1000.0 / step).abs() < 0.5, "{factor}x {:?}", f.low1);
+            assert!(s.unevenness().unwrap() < 0.01 && s.graph().iter().all(|v| (v - step).abs() < 0.01));
+            // From the start of the bunch until its last frame, the one the game drew, is on the screen.
+            let real = (32.0 - 0.5 * (factor - 1) as f32 - 0.1) + 10.0 + (factor - 1) as f32 * step;
+            assert!((f.latency.unwrap() - real).abs() < 1.5, "{factor}x {:?} should be {real}", f.latency);
+            // A real hitch still counts, once.
+            s.push(Frame { at: end + 70.0, ms: 70.0, shown: Some(45.0), ..Default::default() });
+            bunches(&mut s, end + 70.0, 20, factor, 32.0, true);
+            assert_eq!(s.read(None).unwrap().stutters, 1, "{factor}x");
+        }
+    }
+
+    #[test]
+    fn a_sudden_change_of_speed_is_no_bunch() {
+        for (slow, fast) in [(50.0, 10.0), (100.0, 4.0), (16.7, 2.0)] {
+            let mut s = Stats::default();
+            for _ in 0..5 {
+                feed(&mut s, 0.0, std::iter::repeat_n(slow, 100));
+                feed(&mut s, 0.0, std::iter::repeat_n(fast, 100));
+                assert!(!s.needs_screen());
+            }
+        }
+    }
+
+    #[test]
+    fn switching_frame_generation_on_leaves_no_stutters_behind() {
+        for minutes in [0.0, 5.0] {
+            let mut s = Stats::default();
+            s.cover(10.0, minutes);
+            let end = feed(&mut s, 0.0, std::iter::repeat_n(20.0, 400));
+            // For a moment nobody follows the frames to the screen, so they don't count at all.
+            let end = bunches(&mut s, end, 20, 3, 24.0, false);
+            assert!(s.needs_screen());
+            assert!(s.recent.iter().all(|k| k.ms == 20.0) && (360..400).contains(&s.lows.count), "{}", s.lows.count);
+            let end = bunches(&mut s, end, 200, 3, 24.0, true);
+            assert_eq!(s.read(None).unwrap().stutters, 0);
+            let end = feed(&mut s, end, std::iter::repeat_n(20.0, 200));
+            assert!(!s.needs_screen(), "off again");
+            feed(&mut s, end, std::iter::repeat_n(20.0, 100));
+            let f = s.read(None).unwrap();
+            assert_eq!((f.stutters, f.fps.round()), (0, 50.0));
+        }
+    }
+
+    /// The driver's own frames are marked, and share the time of the frame they were made for.
+    #[test]
+    fn marked_frames_are_timed_on_the_screen_too() {
+        let mut s = Stats::default();
+        for i in 0..400 {
+            let at = f64::from(i / 2) * 20.0;
+            let f = Frame { at, ms: 20.0, shown: Some(10.0), generated: i % 2 == 0, work: Some(15.0), wait: Some(12.0), latency: None };
+            s.push(f);
+        }
+        let f = s.read(None).unwrap();
+        assert!((f.fps - 100.0).abs() < 1.0, "{}", f.fps);
+        assert_eq!((f.latency, f.stutters), (Some(27.0), 0));
+    }
+
+    #[test]
+    fn latency_that_cannot_be_known_is_left_out() {
+        let mut s = Stats::default();
+        let frame = |i: i32, latency| Frame {
+            at: f64::from(i) * 10.0,
+            ms: 10.0,
+            shown: Some(10.0),
+            work: Some(9.0),
+            wait: Some(5.0),
+            latency,
+            ..Default::default()
+        };
+        (0..200).for_each(|i| s.push(frame(i, None)));
+        assert_eq!(s.read(Some(100.0)).unwrap().latency, Some(14.0));
+        assert_eq!(s.read(Some(50.0)).unwrap().latency, None, "evenly spaced frame generation");
+        (200..300).for_each(|i| s.push(frame(i, (i % 7 == 0).then_some(42.0))));
+        assert_eq!(s.read(Some(50.0)).unwrap().latency, Some(42.0), "the game's own word counts");
     }
 
     #[test]

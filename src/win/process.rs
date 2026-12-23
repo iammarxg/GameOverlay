@@ -21,6 +21,25 @@ pub fn path(pid: u32) -> Option<String> {
     (ok != 0).then(|| from_wide(&buf[..n as usize]))
 }
 
+/// How long a program has been running.
+pub fn age(pid: u32) -> Option<std::time::Duration> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
+    let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if h.is_null() {
+        return None;
+    }
+    let [mut started, mut ended, mut kernel, mut user, mut now] = [FILETIME::default(); 5];
+    let ok = unsafe { GetProcessTimes(h, &mut started, &mut ended, &mut kernel, &mut user) };
+    unsafe {
+        CloseHandle(h);
+        GetSystemTimeAsFileTime(&mut now);
+    }
+    let ticks = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    (ok != 0).then(|| std::time::Duration::from_nanos(ticks(now).saturating_sub(ticks(started)).saturating_mul(100)))
+}
+
 pub fn exe_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }

@@ -2,13 +2,12 @@
 //!
 //! Games with DLSS frame generation must also have NVIDIA Reflex, and Reflex reports each step of a frame to Windows
 //! with the frame's number. Frames made in between never start, so counting the numbers gives the rendered rate.
-use super::wide;
+use super::events::{From, Listener};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use windows_sys::Win32::System::Diagnostics::Etw::*;
+use windows_sys::Win32::System::Diagnostics::Etw::EVENT_RECORD;
 use windows_sys::core::GUID;
 
-const SESSION: &str = "Misfire markers";
 /// "PCLStatsTraceLoggingProvider".
 const PROVIDER: GUID = GUID::from_u128(0x0d216f06_82a6_4d49_bc4f_8f38ae56efab);
 const TICKS_PER_SECOND: i64 = 10_000_000;
@@ -22,88 +21,21 @@ struct Seen {
 
 pub struct Markers {
     seen: Arc<Mutex<Seen>>,
-    trace: PROCESSTRACE_HANDLE,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-#[repr(C)]
-struct Properties {
-    main: EVENT_TRACE_PROPERTIES,
-    name: [u16; 64],
-}
-
-fn properties() -> Properties {
-    let mut p: Properties = unsafe { std::mem::zeroed() };
-    p.main.Wnode.BufferSize = size_of::<Properties>() as u32;
-    p.main.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
-    p.main.Wnode.ClientContext = 1;
-    p.main.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
-    p.main.LoggerNameOffset = std::mem::offset_of!(Properties, name) as u32;
-    p.main.BufferSize = 16;
-    p.main.MinimumBuffers = 4;
-    p.main.MaximumBuffers = 8;
-    p.main.FlushTimer = 1;
-    p
-}
-
-fn stop_session() {
-    let mut p = properties();
-    unsafe { ControlTraceW(CONTROLTRACE_HANDLE { Value: 0 }, wide(SESSION).as_ptr(), &mut p.main, EVENT_TRACE_CONTROL_STOP) };
+    _listener: Listener,
 }
 
 impl Markers {
     pub fn start(pid: u32) -> Option<Markers> {
-        stop_session(); // One left behind by a crash.
-        let name = wide(SESSION);
-        let mut session = CONTROLTRACE_HANDLE::default();
-        let mut p = properties();
-        if unsafe { StartTraceW(&mut session, name.as_ptr(), &mut p.main) } != 0 {
-            return None;
-        }
-        let on = unsafe {
-            EnableTraceEx2(session, &PROVIDER, EVENT_CONTROL_CODE_ENABLE_PROVIDER, TRACE_LEVEL_VERBOSE as u8, u64::MAX, 0, 0, std::ptr::null())
-        };
-        if on != 0 {
-            stop_session();
-            return None;
-        }
         let seen = Arc::new(Mutex::new(Seen { pid, ..Default::default() }));
-        let mut log: EVENT_TRACE_LOGFILEW = unsafe { std::mem::zeroed() };
-        log.LoggerName = name.as_ptr().cast_mut();
-        log.Anonymous1.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
-        log.Anonymous2.EventRecordCallback = Some(on_event);
-        log.Context = Arc::as_ptr(&seen).cast_mut().cast();
-        let trace = unsafe { OpenTraceW(&mut log) };
-        if trace.Value == u64::MAX {
-            stop_session();
-            return None;
-        }
-        // The thread keeps its own share of `seen`, so the pointer given to Windows stays good until it ends.
-        let hold = seen.clone();
-        let thread = std::thread::Builder::new()
-            .name("markers".into())
-            .spawn(move || {
-                unsafe { ProcessTrace(&trace, 1, std::ptr::null(), std::ptr::null()) };
-                drop(hold);
-            })
-            .ok()?;
-        Some(Markers { seen, trace, thread: Some(thread) })
+        let listener = Listener::start("Misfire markers", (16, 8), &seen, on_event)?;
+        let from = From { provider: PROVIDER, any: u64::MAX, all: 0, pid: None, only: &[] };
+        listener.listen(&from).then_some(Markers { seen, _listener: listener })
     }
 
     /// Frames the game started each second, or `None` when it doesn't say.
     pub fn per_second(&self) -> Option<f32> {
         let s = self.seen.lock().ok()?;
         rate(&s.frames, now())
-    }
-}
-
-impl Drop for Markers {
-    fn drop(&mut self) {
-        stop_session();
-        unsafe { CloseTrace(self.trace) };
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
     }
 }
 

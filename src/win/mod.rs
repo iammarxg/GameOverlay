@@ -4,6 +4,7 @@
 pub mod access;
 pub mod background;
 pub mod deep;
+pub mod events;
 pub mod frames;
 pub mod games;
 pub mod gpu;
@@ -13,6 +14,7 @@ pub mod markers;
 pub mod pdh;
 pub mod process;
 pub mod sensors;
+pub mod textures;
 pub mod tray;
 pub mod window;
 

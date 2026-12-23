@@ -46,6 +46,7 @@ pub enum Reading {
     RamUsed,
     Api,
     Resolution,
+    RenderResolution,
     Generated,
     GameName,
     Battery,
@@ -115,7 +116,7 @@ pub struct Units {
 }
 
 impl Reading {
-    pub const ALL: [Reading; 43] = {
+    pub const ALL: [Reading; 44] = {
         use Reading::*;
         [
             Fps,
@@ -154,6 +155,7 @@ impl Reading {
             RamUsed,
             Api,
             Resolution,
+            RenderResolution,
             Generated,
             GameName,
             Battery,
@@ -176,7 +178,7 @@ impl Reading {
             VramUsed | VramShare | VramGame => Kind::Vram,
             CpuLoad | CpuBusiest | CpuTemp | CpuPower | CpuClock | CpuFan | CpuName => Kind::Cpu,
             RamShare | RamUsed => Kind::Memory,
-            Api | Resolution | Generated | GameName => Kind::Graphics,
+            Api | Resolution | RenderResolution | Generated | GameName => Kind::Graphics,
             Battery | BatteryTime | BatteryPower => Kind::Battery,
             Time | Played => Kind::Clock,
         }
@@ -214,6 +216,7 @@ impl Reading {
             CpuBusiest => "Busiest thread",
             Api => "Drawn with",
             Resolution => "Resolution",
+            RenderResolution => "Render resolution",
             Generated => "Frame generation",
             GameName => "Game",
             Battery => "Charge",
@@ -252,6 +255,7 @@ impl Reading {
             BatteryTime => "Battery left",
             BatteryPower => "Battery power",
             Played => "Played",
+            RenderResolution => "Rendered at",
             Generated => "Generation",
             r => r.name(),
         }
@@ -281,6 +285,7 @@ impl Reading {
             Longest => "Longest",
             Stutters => "Stutters",
             VramGame => "Game",
+            RenderResolution => "Rendered at",
             _ => return None,
         })
     }
@@ -307,6 +312,7 @@ impl Reading {
             VramGame => "The rest belongs to other programs",
             CpuBusiest => "A game can be held back by one thread while the CPU looks idle",
             Api => "DirectX, Vulkan or OpenGL",
+            RenderResolution => "What DLSS, FSR or XeSS start from. Appears after the game's next start",
             Generated => "How many frames are shown for each one drawn",
             _ => "",
         }
@@ -384,6 +390,7 @@ impl Reading {
         let degrees = |v: Option<f32>| if u.fahrenheit { num(v.map(|c| c * 1.8 + 32.0), " °F") } else { num(v, " °C") };
         let gb = |v: Option<f32>| Cell::new(v.map_or(NONE.into(), |v| format!("{v:.1}")), " GB");
         let share = |a: Option<f32>, b: Option<f32>| percent(a.zip(b).filter(|(_, b)| *b > 0.0).map(|(a, b)| a / b * 100.0));
+        let size = |(w, h): (u32, u32)| format!("{w}×{h}");
         let words = |s: Option<&str>| Cell::new(s.unwrap_or(NONE).into(), "");
         let made = f.and_then(|f| if let Generation::On(x) = f.generation { Some(x) } else { None });
         let mut c = match self {
@@ -435,7 +442,8 @@ impl Reading {
             RamShare => share(p.ram_used, p.ram_total),
             RamUsed => gb(p.ram_used),
             Api => words(Some(live.game.as_ref().and_then(|g| g.api.as_deref()).unwrap_or(NONE))),
-            Resolution => Cell::new(live.game.as_ref().and_then(|g| g.resolution).map_or(NONE.into(), |(w, h)| format!("{w}×{h}")), ""),
+            Resolution => Cell::new(live.game.as_ref().and_then(|g| g.resolution).map_or(NONE.into(), size), ""),
+            RenderResolution => Cell::new(size(live.game.as_ref()?.drawn?), ""),
             Generated => Cell::new(made.map_or("Off".into(), |x| format!("{x:.0}x")), ""),
             GameName => words(live.game.as_ref().map(|g| g.name.as_str())),
             // Desktops have none, so there is nothing to leave a gap for.

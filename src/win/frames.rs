@@ -36,7 +36,7 @@ pub struct Shared {
 /// How far frames are followed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Depth {
-    /// Until the game hands them over. Next to free, and enough for everything but latency.
+    /// Until the game hands them over. Next to free, and enough for everything but latency and most frame generation.
     Game,
     /// Until they are on the screen. Takes about 5% of one processor core.
     Screen,
@@ -145,9 +145,9 @@ impl Feed {
         self.check_again();
     }
 
-    /// Starts and stops readers as needed and hands over new frames.
-    pub fn read(&mut self, latency: bool, mut each: impl FnMut(Frame)) {
-        let to_screen = latency || self.driver_frames;
+    /// Starts and stops readers as needed and hands over new frames, followed `to_screen` when that is needed.
+    pub fn read(&mut self, to_screen: bool, mut each: impl FnMut(Frame)) {
+        let to_screen = to_screen || self.driver_frames;
         // The check only starts counting once frames arrive; a game can take a while to show its first one.
         if self.state != State::Reading && self.check_until.is_some() {
             self.check_again();
@@ -192,8 +192,9 @@ impl Feed {
             }
             for f in s.frames.drain(..) {
                 self.driver_frames |= f.generated;
-                // Both readers report the same frames around a change of hands.
-                if used && f.at > self.last {
+                // Both readers report the same frames around a change of hands. A frame made by the driver has the same
+                // time as the one it was made for.
+                if used && f.at >= self.last {
                     self.last = f.at;
                     each(f);
                 }
@@ -349,18 +350,20 @@ impl Columns {
         let (presents, display) = (num(self.presents), self.display.and_then(num));
         // A frame made by the driver has no present of its own, only a moment on the screen.
         let ms = if generated { display.or(presents) } else { presents.or(display) }?;
-        let shown = self.until_shown.and_then(num).filter(|v| *v > 0.0);
-        let latency = self
-            .pc_latency
-            .and_then(num)
-            .filter(|v| *v > 0.0)
-            .or_else(|| shown.zip(self.cpu_busy.and_then(num)).map(|(s, c)| s + c))
-            .filter(|v| *v < 1000.0);
+        let at = num(self.time)?;
         Some(Row {
             chain: u64::from_str_radix(v.get(self.chain)?.trim_start_matches("0x"), 16).unwrap_or(0),
             api: v.get(self.api)?,
             mode: self.mode.and_then(|i| v.get(i).copied()),
-            frame: Frame { at: num(self.time)?, ms: ms as f32, generated, latency: latency.map(|v| v as f32) },
+            frame: Frame {
+                at,
+                ms: ms as f32,
+                shown: display.map(|v| v as f32),
+                generated,
+                work: self.cpu_busy.and_then(num).map(|v| v as f32),
+                wait: self.until_shown.and_then(num).filter(|v| *v > 0.0).map(|v| v as f32),
+                latency: self.pc_latency.and_then(num).map(|v| v as f32),
+            },
         })
     }
 }
@@ -426,8 +429,8 @@ mod tests {
         let c = Columns::new(HEADER).unwrap();
         let r = c.row("game.exe,35672,0x156E194F640,DXGI,0,0,0,Hardware Composed: Independent Flip,Application,5.3502,NA,5.78,6.97,0.06,0.28,5.88,NA,184,5.73,5.67,0.06,5.31,0.63,0.49,0.14,NA,0.0,NA").unwrap();
         assert_eq!((r.chain, r.api, r.mode), (0x156E194F640, "DXGI", Some("Hardware Composed: Independent Flip")));
-        assert_eq!((r.frame.ms, r.frame.generated), (5.78, false));
-        assert!((r.frame.latency.unwrap() - 11.55).abs() < 0.001);
+        let f = Frame { at: 5.3502, ms: 5.78, shown: Some(6.97), generated: false, work: Some(5.67), wait: Some(5.88), latency: None };
+        assert_eq!(r.frame, f);
     }
 
     #[test]
@@ -443,7 +446,7 @@ mod tests {
         let c = Columns::new("Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,TimeInMs,MsBetweenSimulationStart,MsBetweenPresents,MsInPresentAPI,MsRenderPresentLatency,CPUStartTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait").unwrap();
         let r = c.row("game.exe,33084,0x1f,DXGI,0,0,334.6793,NA,8.46,0.0,0.0,334.2183,0.4610,0.4610,0.0000").unwrap();
         assert_eq!((r.chain, r.api, r.mode), (0x1F, "DXGI", None));
-        assert_eq!(r.frame, Frame { at: 334.6793, ms: 8.46, ..Default::default() });
+        assert_eq!(r.frame, Frame { at: 334.6793, ms: 8.46, work: Some(0.461), ..Default::default() });
     }
 
     #[test]
