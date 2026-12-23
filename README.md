@@ -17,9 +17,9 @@ Shows how your game is running, with and without frame generation, and saves wha
 ![Windows first](https://img.shields.io/badge/platform-Windows%20first-10262C)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-10262C)
 
-<img src="docs/img/mockup.png" alt="Mockup of the overlay in the corner of a game: frame rate with rendered frames, a frame time graph, what is limiting the frame rate, GPU and CPU." width="712">
+<img src="docs/img/app.png" alt="The settings window: a preview of the overlay on a night landscape, nine layouts below it, and position, size, background and colours on the right." width="800">
 
-<sub>A mockup with made-up numbers. Download <a href="docs/mockup.html">docs/mockup.html</a> and open it in a browser to move the widgets around.</sub>
+<sub>The settings window with sample numbers.</sub>
 
 </div>
 
