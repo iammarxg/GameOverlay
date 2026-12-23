@@ -1,0 +1,9 @@
+[default]
+extend-ignore-re = [
+  # Windows access rules, such as D:P(A;;GA;;;BA)
+  '"D:[^"]*"',
+  # The name of a font's width axis
+  'wdth',
+  # Windows' own name for a click on a tray icon
+  'NIN_SELECT',
+]

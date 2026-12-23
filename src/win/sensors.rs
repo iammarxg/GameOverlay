@@ -342,13 +342,16 @@ impl MemoryChips {
         if unsafe { (self.read)(self.gpu, &mut t) } != 0 {
             return;
         }
-        let at = |i: usize| Some(t.values[i] as f32 / 256.0).filter(|v| (1.0..200.0).contains(v));
-        p.gpu_memory_temp = at(self.memory);
-        p.gpu_hotspot = self.hotspot.and_then(&at);
+        p.gpu_memory_temp = t.degrees(self.memory);
+        p.gpu_hotspot = self.hotspot.and_then(|i| t.degrees(i));
     }
 }
 
 impl Thermal {
+    fn degrees(&self, i: usize) -> Option<f32> {
+        Some(self.values[i] as f32 / 256.0).filter(|v| (1.0..200.0).contains(v))
+    }
+
     fn asking(mask: u32) -> Thermal {
         Thermal { version: size_of::<Thermal>() as u32 | (2 << 16), mask, _reserved: [0; 8], values: [0; 32] }
     }
