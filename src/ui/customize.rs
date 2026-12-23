@@ -178,7 +178,7 @@ impl App {
                 });
                 let says = match &real {
                     _ if hidden => "No room at this size".into(),
-                    _ if r.from_frames() && !self.real => String::new(),
+                    _ if r.needs_game() && !self.real => String::new(),
                     Some(live) => match o.cell(r, live) {
                         Some(c) if c.known() => c.text(),
                         _ if r == Reading::Graph || r.from_frames() => String::new(),

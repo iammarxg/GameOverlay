@@ -452,6 +452,11 @@ impl Reading {
     pub fn from_frames(self) -> bool {
         matches!(self.home(), Kind::Fps | Kind::FrameTime | Kind::Limit | Kind::Latency) || self == Reading::Generated
     }
+
+    /// True for what says nothing about the PC itself, only about a game while it runs.
+    pub fn needs_game(self) -> bool {
+        self.from_frames() || matches!(self, Reading::VramGame | Reading::CpuBusiest | Reading::Played) || self.home() == Kind::Graphics
+    }
 }
 
 /// Said in place of the numbers while there are none.
