@@ -4,7 +4,7 @@ A performance overlay for PC games: FPS with and without frame generation, frame
 rate, and every sensor. Rust, one crate, one exe. Windows works today; Linux, handhelds, small screens and macOS follow.
 
 What people see comes from `NAME` in `src/lib.rs`. The driver service, window classes and shared memory in `src/win` have the
-name written out. Until December 2026 the app was called GameOverlay, and the repository still is.
+name written out. Until December 2026 the app was called GameOverlay.
 
 ## Rules that decide everything else
 

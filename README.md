@@ -8,11 +8,11 @@
 
 Shows how your game is running, with and without frame generation, and saves what happened so you can find out why it stuttered.
 
-[![Checks](https://github.com/iammarxg/GameOverlay/actions/workflows/checks.yml/badge.svg)](https://github.com/iammarxg/GameOverlay/actions/workflows/checks.yml)
-[![Release](https://img.shields.io/github/v/release/iammarxg/GameOverlay?include_prereleases&label=release&color=10262C)](https://github.com/iammarxg/GameOverlay/releases)
-[![Downloads](https://img.shields.io/github/downloads/iammarxg/GameOverlay/total?color=10262C)](https://github.com/iammarxg/GameOverlay/releases)
-[![License](https://img.shields.io/github/license/iammarxg/GameOverlay?color=10262C)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/iammarxg/GameOverlay?color=10262C)](https://github.com/iammarxg/GameOverlay/commits/main)
+[![Checks](https://github.com/iammarxg/Misfire/actions/workflows/checks.yml/badge.svg)](https://github.com/iammarxg/Misfire/actions/workflows/checks.yml)
+[![Release](https://img.shields.io/github/v/release/iammarxg/Misfire?include_prereleases&label=release&color=10262C)](https://github.com/iammarxg/Misfire/releases)
+[![Downloads](https://img.shields.io/github/downloads/iammarxg/Misfire/total?color=10262C)](https://github.com/iammarxg/Misfire/releases)
+[![License](https://img.shields.io/github/license/iammarxg/Misfire?color=10262C)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/iammarxg/Misfire?color=10262C)](https://github.com/iammarxg/Misfire/commits/main)
 ![Status](https://img.shields.io/badge/status-first%20beta-FFB27A)
 ![Windows first](https://img.shields.io/badge/platform-Windows%20first-10262C)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-10262C)
@@ -28,7 +28,7 @@ Shows how your game is running, with and without frame generation, and saves wha
 ## Status
 
 First beta for Windows 10 and 11, 64-bit.
-GitHub builds every release from this code and posts it under [Releases](https://github.com/iammarxg/GameOverlay/releases).
+GitHub builds every release from this code and posts it under [Releases](https://github.com/iammarxg/Misfire/releases).
 
 | Works now | Not yet |
 |---|---|
@@ -76,7 +76,7 @@ a driver, so they are off until you turn them on in settings. That uses the sign
 
 Needs [Rust](https://rustup.rs) on Windows: `cargo build --release`. Tests: `cargo test`.
 
-To check that a downloaded exe was built here and not changed since: `gh attestation verify Misfire.exe --repo iammarxg/GameOverlay`.
+To check that a downloaded exe was built here and not changed since: `gh attestation verify Misfire.exe --owner iammarxg`.
 
 [The plan](docs/plan.md) says where this is going, and [AGENTS.md](AGENTS.md) how the code works and what to watch out for.
 

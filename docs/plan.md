@@ -181,7 +181,7 @@ these, so each file says which definition it used.
 3. **Every game.** In-game mode for exclusive fullscreen in old games, chosen automatically where it is safe.
 4. **Recordings.** JSON export, stutter list, a viewer, comparing two sessions. Installer.
 5. **More sensors and screens.** Fans and voltages, side screens, phones, USB screens.
-6. **Linux and handhelds, then macOS.** Builds on GitHub Actions start here or earlier if wanted.
+6. **Linux and handhelds, then macOS.**
 
 ## Limits to hold
 

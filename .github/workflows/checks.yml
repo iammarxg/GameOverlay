@@ -1,6 +1,6 @@
 name: Checks
 
-# Releases are built by hand during the beta.
+# Releases are built in release.yml.
 on:
   push:
     branches: [main]

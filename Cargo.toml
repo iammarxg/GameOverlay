@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "A light performance overlay for PC games"
 license = "MIT"
-repository = "https://github.com/iammarxg/GameOverlay"
+repository = "https://github.com/iammarxg/Misfire"
 publish = false
 
 [dependencies]
