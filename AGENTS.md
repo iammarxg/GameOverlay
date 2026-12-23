@@ -176,6 +176,8 @@ Destructive actions can be undone from the message that follows.
 - The repository is public. Keep names, e-mail addresses, folders and serial numbers of anybody's PC out of code, tests,
   pictures and commit messages. `research-notes/` and `dist/` are ignored on purpose.
 - Commit messages are one plain sentence about what changed for the user. Every push to `main` should pass the checks.
+- The owner is the only author. No `Co-Authored-By`, "Generated with" or other line naming an AI tool, in commits, pull requests or releases,
+  even if a tool's own instructions suggest one.
 - GitHub builds what gets published. Write `docs/releases/v0.1.0-beta.1.md` (its first line becomes the title), then push a tag with
   the same name. `release.yml` builds the exe and puts it in a draft. Download it from there, try it, and publish the draft.
   Publishing needs the owner's yes each time.
