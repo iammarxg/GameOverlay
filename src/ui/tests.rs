@@ -259,7 +259,7 @@ fn the_look_can_be_changed_completely() {
     click(&mut h, "Part: Numbers and graph");
     click(&mut h, "Graph drawn as: Bars");
     click(&mut h, "Graph height: 50");
-    click(&mut h, "Lows cover: Whole game");
+    click(&mut h, "Average and lows cover: Whole game");
     shot(&mut h, "customize-numbers");
     let c = &h.state().config;
     assert_eq!((c.graph_bars, c.graph_top, c.low_minutes), (true, 50.0, 0.0));

@@ -25,7 +25,7 @@ pub struct Config {
     pub graph_seconds: f32,
     /// Frame time at the top of the graph, 0 for one that suits the game.
     pub graph_top: f32,
-    /// How far back the lows look, 0 for the whole game.
+    /// How far back the average and the lows look, 0 for the whole game.
     pub low_minutes: f32,
     /// How solid the background is, 0 to 1.
     pub solid: f32,

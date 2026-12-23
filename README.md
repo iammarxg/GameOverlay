@@ -32,9 +32,9 @@ Betas are built by hand and posted under [Releases](https://github.com/iammarxg/
 
 | Works now | Not yet |
 |---|---|
-| FPS, 1% and 0.1% lows, frame time graph, latency, what limits the frame rate | Recordings and JSON export |
+| FPS, average, 1% and 0.1% lows, frame time graph, latency, what limits the frame rate | Recordings and JSON export |
 | GPU, CPU, VRAM, memory, battery, clock | Installer |
-| 42 readings, each with its own switch, name, colour and warning | Exclusive fullscreen in old games |
+| 43 readings, each with its own switch, name, colour and warning | Exclusive fullscreen in old games |
 | Ten layouts, from a vertical column to a thin bar, and your own | Second screens, phones, USB displays |
 | A setting for each game: on or off, layout, position | Linux, handhelds, macOS |
 | Separate cards or one panel, nine colour sets or your own | |

@@ -132,7 +132,7 @@ impl Kind {
             (_, Size::Small) => 2,
             // One line below the big number.
             (Kind::Fps, Size::Medium) => 2,
-            (Kind::Fps, Size::Large) => 4,
+            (Kind::Fps, Size::Large) => 5,
             (Kind::Fps, _) => 8,
             // The graph is one of them.
             (Kind::FrameTime, Size::Medium) => 2,
@@ -141,7 +141,7 @@ impl Kind {
             (_, Size::Medium) => 4,
             (_, Size::Large) => 7,
             (_, Size::Tall) => 10,
-            _ => 14,
+            _ => 15,
         }
     }
 
@@ -150,8 +150,8 @@ impl Kind {
         use Reading::*;
         match (self, size) {
             (Kind::Fps, Size::Small | Size::Medium) => vec![Fps, Rendered, Low1],
-            (Kind::Fps, Size::Large) => vec![Fps, Rendered, Low1, Low01],
-            (Kind::Fps, _) => vec![Fps, Rendered, Low1, Low01, Stutters],
+            (Kind::Fps, Size::Large) => vec![Fps, Rendered, Average, Low1, Low01],
+            (Kind::Fps, _) => vec![Fps, Rendered, Average, Low1, Low01, Stutters],
             (Kind::FrameTime, Size::Medium) => vec![Graph, FrameTime],
             (Kind::FrameTime, Size::Wide) => vec![Graph, FrameTime, Longest],
             (Kind::FrameTime, _) => vec![Graph, FrameTime, Median, Longest],
@@ -175,7 +175,10 @@ impl Kind {
             (Kind::List, Size::Large) => vec![Fps, Low1, FrameTime, GpuLoad, GpuTemp, CpuLoad, CpuTemp],
             (Kind::List, Size::Tall) => vec![Fps, Low1, FrameTime, GpuLoad, GpuTemp, VramUsed, CpuLoad, CpuTemp, RamUsed, Time],
             (Kind::List, _) => {
-                vec![Fps, Low1, Low01, FrameTime, GpuLoad, GpuTemp, GpuPower, GpuClock, VramUsed, CpuLoad, CpuTemp, CpuPower, CpuClock, RamUsed]
+                vec![
+                    Fps, Average, Low1, Low01, FrameTime, GpuLoad, GpuTemp, GpuPower, GpuClock, VramUsed, CpuLoad, CpuTemp, CpuPower, CpuClock,
+                    RamUsed,
+                ]
             }
             (Kind::Bar, _) => vec![Fps, Rendered, FrameTime, GpuLoad, GpuTemp, CpuLoad, CpuTemp, RamUsed],
         }

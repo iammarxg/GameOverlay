@@ -22,7 +22,7 @@ const PAUSE: f32 = 2_000.0;
 pub struct Stats {
     /// What the graph, median and longest frame cover, in milliseconds.
     span: f64,
-    /// What the lows cover. Not everything, or one bad moment would stay forever. 0 is the whole game.
+    /// What the average and the lows cover. Not everything, or one bad moment would stay forever. 0 is the whole game.
     low_span: f64,
     recent: VecDeque<Frame>,
     window: VecDeque<(f64, f32)>,
@@ -125,6 +125,7 @@ impl Stats {
             ms: time / n as f32,
             median: sorted[sorted.len() / 2],
             longest: sorted[sorted.len() - 1],
+            average: self.lows.average().map(|ms| 1000.0 / ms),
             low1: self.lows.slowest(0.01, 1000).map(|ms| 1000.0 / ms),
             low01: self.lows.slowest(0.001, 10_000).map(|ms| 1000.0 / ms),
             stutters: self.stutters,
@@ -195,6 +196,10 @@ impl Histogram {
         let b = &mut self.bins[Self::bin(ms).min(BINS - 1)];
         *b = if b.0 <= 1 { (0, 0.0) } else { (b.0 - 1, b.1 - f64::from(ms)) };
         self.count = self.count.saturating_sub(1);
+    }
+    /// Added up only when it is asked for, so a frame costs nothing extra.
+    fn average(&self) -> Option<f32> {
+        (self.count > 0).then(|| (self.bins.iter().map(|b| b.1).sum::<f64>() / f64::from(self.count)) as f32)
     }
     /// Average of the slowest `share` of frames, once there are at least `enough` of them.
     fn slowest(&self, share: f64, enough: u32) -> Option<f32> {
@@ -285,6 +290,22 @@ mod tests {
         }
     }
 
+    /// Frames divided by time. Averaging the FPS of each frame instead would give 150 here, which nobody ever saw.
+    #[test]
+    fn the_average_is_frames_divided_by_time() {
+        let mut s = Stats::default();
+        let end = feed(&mut s, 0.0, std::iter::repeat_n(5.0, 1000));
+        let end = feed(&mut s, end, std::iter::repeat_n(10.0, 1000));
+        let f = s.read(None).unwrap();
+        assert!((f.average.unwrap() - 2000.0 / 15.0).abs() < 0.1, "{:?}", f.average);
+        assert!((f.fps - 100.0).abs() < 0.1, "FPS itself only looks at the last second");
+        // A loading screen isn't slow play.
+        feed(&mut s, end, [30_000.0]);
+        assert_eq!(s.read(None).unwrap().average, f.average);
+        s.cover(10.0, 1.0);
+        assert!(s.read(None).unwrap().average.is_none(), "nothing left to average");
+    }
+
     #[test]
     fn old_frames_stop_counting() {
         let mut s = Stats::default();
@@ -292,6 +313,7 @@ mod tests {
         feed(&mut s, end, std::iter::repeat_n(10.0, 31_000));
         let f = s.read(None).unwrap();
         assert!((f.low1.unwrap() - 100.0).abs() < 0.5, "{:?}", f.low1);
+        assert!((f.average.unwrap() - 100.0).abs() < 0.1, "{:?}", f.average);
         assert_eq!(s.lows.count as usize, s.window.len());
     }
 

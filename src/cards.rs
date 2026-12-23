@@ -327,16 +327,19 @@ impl Card<'_, '_> {
     fn fps_large(&mut self, shown: &[Reading]) {
         let (first, c) = (shown[0], self.cell(shown[0]));
         let muted = self.muted();
-        let w = self.big(11.0, first, &c, &c.value, 56.0, 92.0);
-        let y = 11.0 + Fonts::cap(56.0) - Fonts::cap(SMALL);
+        // A fourth line fits under a slightly smaller number.
+        let full = shown.len() > 4 && self.r.h < 160.0;
+        let (size, up) = if full { (46.0, Fonts::cap(56.0) - Fonts::cap(46.0)) } else { (56.0, 0.0) };
+        let w = self.big(11.0, first, &c, &c.value, size, 92.0);
+        let y = 11.0 + Fonts::cap(size) - Fonts::cap(SMALL);
         let o = self.o;
         self.write(self.right(), y, o.name(first, first.name()), Face::Regular, SMALL, muted, Align::Right, self.width() - w - 5.0);
         let x = self.left();
         match self.generation() {
-            Some(g) if shown.contains(&Reading::Rendered) => self.blocks(x, self.r.y + 60.0, self.width(), 6.5, g),
-            _ => self.c.fill(Rect::new(x, self.r.y + 62.5, self.width(), 1.0), 0.0, with_alpha(self.look.text, 0.16)),
+            Some(g) if shown.contains(&Reading::Rendered) => self.blocks(x, self.r.y + 60.0 - up, self.width(), 6.5, g),
+            _ => self.c.fill(Rect::new(x, self.r.y + 62.5 - up, self.width(), 1.0), 0.0, with_alpha(self.look.text, 0.16)),
         }
-        self.rows(76.0, &shown[1..], Reading::name);
+        self.rows(76.0 - if full { up + 2.0 } else { 0.0 }, &shown[1..], Reading::name);
     }
 
     // ---- Graph ----
@@ -591,7 +594,7 @@ fn parts(shown: &[Reading], live: &Live, o: &Options) -> Vec<Vec<Piece>> {
             _ => c.value.clone(),
         };
         let room = match r {
-            Reading::Fps | Reading::Low1 | Reading::Low01 | Reading::GpuPower => "000",
+            Reading::Fps | Reading::Average | Reading::Low1 | Reading::Low01 | Reading::GpuPower => "000",
             Reading::GpuClock | Reading::GpuMemoryClock | Reading::GpuFan | Reading::CpuFan => "0,000",
             _ if hot => "00°",
             _ => match c.unit {

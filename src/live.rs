@@ -49,6 +49,8 @@ pub struct Frames {
     pub ms: f32,
     pub median: f32,
     pub longest: f32,
+    /// Over the same time as the lows.
+    pub average: Option<f32>,
     pub low1: Option<f32>,
     pub low01: Option<f32>,
     pub stutters: u32,
@@ -179,6 +181,7 @@ impl Live {
                 ms: 1000.0 / (rendered * factor),
                 median: 7.9,
                 longest: 23.8,
+                average: Some(61.0 * factor),
                 low1: Some(54.0 * factor),
                 low01: Some(41.0 * factor),
                 stutters: 2,

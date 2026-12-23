@@ -385,8 +385,8 @@ impl App {
         row(ui, "Temperatures", "", |ui| {
             segmented(ui, "Temperatures", &mut c.fahrenheit, &[(false, "°C"), (true, "°F")]);
         });
-        row(ui, "1% and 0.1% lows cover", "The slowest frames of this time", |ui| {
-            segmented(ui, "Lows cover", &mut c.low_minutes, &[(1.0, "1 minute"), (5.0, "5"), (0.0, "Whole game")]);
+        row(ui, "Average and lows cover", "Older frames stop counting", |ui| {
+            segmented(ui, "Average and lows cover", &mut c.low_minutes, &[(1.0, "1 minute"), (5.0, "5"), (0.0, "Whole game")]);
         });
         head(ui, "Frame time graph");
         row(ui, "Drawn as", "", |ui| {

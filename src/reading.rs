@@ -12,6 +12,7 @@ pub const NONE: &str = "–";
 pub enum Reading {
     Fps,
     Rendered,
+    Average,
     Low1,
     Low01,
     Stutters,
@@ -114,11 +115,12 @@ pub struct Units {
 }
 
 impl Reading {
-    pub const ALL: [Reading; 42] = {
+    pub const ALL: [Reading; 43] = {
         use Reading::*;
         [
             Fps,
             Rendered,
+            Average,
             Low1,
             Low01,
             Stutters,
@@ -166,7 +168,7 @@ impl Reading {
     pub fn home(self) -> Kind {
         use Reading::*;
         match self {
-            Fps | Rendered | Low1 | Low01 | Stutters => Kind::Fps,
+            Fps | Rendered | Average | Low1 | Low01 | Stutters => Kind::Fps,
             Graph | FrameTime | Median | Longest => Kind::FrameTime,
             Limit => Kind::Limit,
             Latency => Kind::Latency,
@@ -186,6 +188,7 @@ impl Reading {
         match self {
             Fps => "FPS",
             Rendered => "Rendered",
+            Average => "Average",
             Low1 => "1% low",
             Low01 => "0.1% low",
             Stutters => "Stutters",
@@ -224,6 +227,7 @@ impl Reading {
     pub fn full_name(self) -> &'static str {
         use Reading::*;
         match self {
+            Average => "Average FPS",
             GpuLoad => "GPU",
             GpuTemp => "GPU temp",
             GpuHotspot => "GPU hotspot",
@@ -270,6 +274,7 @@ impl Reading {
             GpuHotspot => "Hot",
             GpuMemoryTemp | GpuMemoryClock => "Mem",
             CpuBusiest => "Thread",
+            Average => "Average",
             Low1 => "1% low",
             Low01 => "0.1% low",
             Median => "Median",
@@ -286,6 +291,7 @@ impl Reading {
         match self {
             Fps => "Every frame that reaches the screen, generated ones too",
             Rendered => "Only the frames the game drew itself. Shows with frame generation",
+            Average => "Over the same stretch of time as the lows",
             Low1 => "The slowest 1 in 100 frames",
             Low01 => "The slowest 1 in 1,000 frames",
             Stutters => "Frames that took twice as long as usual, since the start",
@@ -318,7 +324,7 @@ impl Reading {
             VramShare | VramUsed | RamShare | RamUsed => above(95.0, 50.0, 100.0, "%"),
             Battery => below(10.0, 5.0, 50.0, "%"),
             GpuLoad | CpuLoad => above(0.0, 50.0, 100.0, "%"),
-            Fps | Rendered | Low1 | Low01 => below(0.0, 20.0, 240.0, " FPS"),
+            Fps | Rendered | Average | Low1 | Low01 => below(0.0, 20.0, 240.0, " FPS"),
             FrameTime | Median | Longest => above(0.0, 4.0, 100.0, " ms"),
             Latency => above(0.0, 10.0, 200.0, " ms"),
             GpuPower | CpuPower => above(0.0, 50.0, 600.0, " W"),
@@ -334,6 +340,7 @@ impl Reading {
         match self {
             Fps => f.map(|f| f.fps),
             Rendered => f.and_then(|f| f.rendered),
+            Average => f.and_then(|f| f.average),
             Low1 => f.and_then(|f| f.low1),
             Low01 => f.and_then(|f| f.low01),
             FrameTime => f.map(|f| f.ms),
@@ -385,6 +392,7 @@ impl Reading {
                 made?;
                 num(f.and_then(|f| f.rendered), "")
             }
+            Average => num(f.and_then(|f| f.average), ""),
             Low1 => num(f.and_then(|f| f.low1), ""),
             Low01 => num(f.and_then(|f| f.low01), ""),
             Stutters => num(f.map(|f| f.stutters as f32), ""),
