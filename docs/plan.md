@@ -1,6 +1,6 @@
 # Plan
 
-Written 23 December 2026, before any code. "Checked" means it was read in the source or tried on one Windows 11 PC.
+Started 23 December 2026 and updated as things get built and measured. "Checked" means it was read in the source or tried on one Windows 11 PC.
 "To prove" means it is a good bet that still needs a test in real games.
 
 ## Why build it
@@ -17,7 +17,7 @@ A light overlay that doesn't inject is no longer new. These come closest, all fr
 | Explains stutter | No, as far as we found | Names one of a few causes: heat, throttling, CPU or GPU limit | No, as far as we found |
 | Systems | Windows | Windows | Windows |
 
-FastestMon and FrameKit are weeks old with almost no users yet, and they are moving fast. So Cornerman needs better reasons to exist:
+FastestMon and FrameKit are weeks old with almost no users yet, and they are moving fast. So this one needs better reasons to exist:
 
 1. **It explains stutter further.** Shader compiling, VRAM, disk and memory as well as heat and load, how sure it is, and one
    file to send to a friend, a forum or an AI assistant.
@@ -32,7 +32,10 @@ Where their MIT code solves a hard part, reuse it with credit instead of writing
 (MIT) turns those reports into frame times without touching the game.
 
 - Checked: PresentMon 2.6.1 captured frames without administrator rights from an account in the Performance Log Users group.
-  It used 1.6% of one CPU core and 13 MB over 20 seconds on the desktop. A game presents far more frames, so that needs its own test.
+- Checked: its default settings also follow the graphics card's work, and switching that on froze a test game for 20 to 44 ms in
+  16 of 16 tries. Without it there was no freeze in 21 tries. The app never turns it on, and uses the graphics card's load to tell what limits FPS.
+- Checked: following frames only until the game hands them over takes about 1% of one CPU core. Following them to the screen takes
+  about 5%, so that only happens for the first seconds of a game and while latency is shown. Either added at most 0.02 ms a frame at about 1,000 FPS.
 - The installer asks for administrator approval once to add that permission. The portable version asks too, or runs without FPS.
 
 **Real and generated frames.** This differs by technology, and the overlay says so when it can't tell.
@@ -77,7 +80,7 @@ setting is overridden in the NVIDIA app. There is no general way to read the int
 
 Where it can't show from outside, there are three ways round it: borderless mode, a second screen or phone, or an optional
 **in-game mode** that draws inside the game as RTSS does. That mode is off by default, turned on game by game, and refuses to
-start when it finds an anti-cheat. It is meant for old offline games and comes late, because it is the riskiest part.
+start when it finds an anti-cheat. It is meant for old offline games. It comes right after the first beta, so that every game is covered.
 
 It would be a separate download. Vanguard [reportedly](https://www.windowsdigitals.com/vanguard-blocking-rivatuner-rtss-valorant-league/)
 warns or blocks when RTSS is merely running (one press report, no Riot statement found), so the main app shouldn't contain
@@ -92,18 +95,22 @@ Every game the app has seen is in a list with an on/off switch for the overlay a
 | Built in | CPU and GPU load, clocks and power, busiest thread, memory, VRAM, GPU temperature and fan, network, disk, battery | Nothing extra |
 | Frames | FPS, frame times, latency, shader compiling in DirectX 12 games | One administrator approval |
 | Shared | CPU temperature, motherboard fans, voltages | HWiNFO, LibreHardwareMonitor or Afterburner already running |
-| Driver | CPU temperature first, fans and voltages later | The optional [PawnIO](https://github.com/namazso/PawnIO) driver, installed separately by the person |
+| Driver | CPU temperature and RTX 50 hotspot now, fans and voltages later | One administrator approval. The signed [PawnIO](https://github.com/namazso/PawnIO) driver comes with the app |
 
 - **CPU power needs no driver** on recent Windows 11. Checked on one AMD processor, still to test on Intel.
 - **CPU temperature does.** Without it the overlay shows a dash and explains why.
-- **Not every card reports everything.** RTX 50 cards have no hotspot reading, and the one tested gave no memory temperature.
+- **RTX 50 cards** hide two temperatures from NVIDIA's public library. Memory temperature still comes from an undocumented call in the driver
+  (checked on a 5070 Ti). The hotspot is read from the card itself by PawnIO's NVIDIA module (built, to prove).
+- **The driver part** is a small Windows service that runs only while a game is watched. It sits in a folder only administrators can
+  change, takes no input besides "read now", and hands over nothing but numbers.
+- **AMD** goes through the library in AMD's driver, and **everything else** through what Windows shows in Task Manager. Neither has met real AMD or Intel hardware yet.
+- **FACEIT** blocked PawnIO until version 2.1.0. The included one is 2.2.0.
 - **A game's VRAM budget** can be read from outside, but needs a permission that protected games may refuse.
-- **Intel graphics:** Intel's own library is [not open source](https://github.com/intel/drivers.gpu.control-library), so use
-  Level Zero and what Windows reports.
 - Only what is on screen or being recorded is read, once a second by default, on its own thread.
 
-Checked on one idle PC: most readings take well under a millisecond, including all 804 GPU counters at once (0.7 ms). Two are
-slow. Finding the busiest thread takes 3 ms, so it runs once a second at most. NVIDIA's PCIe speed reading takes 31 ms, so it is left out.
+Checked with `examples/cost.rs`, which draws a real load into a hidden window and compares every reading with doing nothing: all stayed
+within 0.06 ms at 4.2 ms a frame, and the longest frames were no longer either. Finding the busiest thread takes 8 ms of processor time, so it
+happens every third second, on a thread that gives way to the game. NVIDIA's PCIe speed reading takes 31 ms, so it is left out.
 
 ## Overlay and editor
 
@@ -112,7 +119,8 @@ slow. Finding the busiest thread takes 3 ms, so it runs once a second at most. N
 - **Sizes:** small, medium, large and wide. A bigger widget shows more, not just larger text.
 - **Placing:** free or snapped to a grid, with the mouse or arrow keys.
 - **Default:** one vertical column in the top left corner.
-- **Ready-made layouts:** Compact, Essentials, Everything, Two columns, Game only, PC only, Graphs, Handheld and Side screen.
+- **Ready-made layouts:** Everything, Essentials, Bar (a thin line at the top), Tiny, Two columns, Game only, PC only, Graph and Handheld.
+- **Background:** a card for each widget, or one panel with the gaps closed. The panel follows whatever shape the widgets make.
 - **For each game:** an on/off switch, and its own layout, colours and position, picked by the game's exe.
 - **Frame generation:** a filled block for the rendered frame and an outlined one for each generated frame.
 - **Clearer names than VODKA's:** "Rendered" for "real FPS", and "What's limiting FPS" with one suggestion. "Windows budget"
@@ -161,15 +169,13 @@ these, so each file says which definition it used.
 
 ## Order of work
 
-1. **Prove it.** Try FastestMon and FrameKit in the same games first. Then measure the overlay window and
-   frame counting: DLSS, FSR and XeSS frame generation, variable refresh rate, a game run as administrator, an old DirectX 8 or 9
-   game, and the cost next to Afterburner with RTSS. Decide the rest from the results.
-2. **First beta.** Overlay, ready-made layouts, frame generation, GPU and CPU basics, tray icon and shortcuts. Portable exe.
-3. **Editor and profiles.** Moving and resizing widgets, a layout for each game, installer.
-4. **Recordings.** JSON export, stutter list, a viewer, comparing two sessions.
-5. **More sensors and screens.** Shared sensors, PawnIO, side screens, phones, USB screens.
-6. **In-game mode** for old games in exclusive fullscreen.
-7. **Linux and handhelds, then macOS.** Builds on GitHub Actions start here or earlier if wanted.
+1. **First beta** (built). Overlay, layouts and editor, a setting for each game, GPU and CPU readings, frame generation from markers, portable exe.
+2. **Prove it in games.** What the overlay window does to latency and variable refresh rate, frame generation counts in games with DLSS, FSR and XeSS,
+   a game run as administrator, games with an anti-cheat, and old DirectX 8 and 9 games. Compare the cost with Afterburner and RTSS.
+3. **Every game.** In-game mode for exclusive fullscreen in old games, chosen automatically where it is safe.
+4. **Recordings.** JSON export, stutter list, a viewer, comparing two sessions. Installer.
+5. **More sensors and screens.** Fans and voltages, side screens, phones, USB screens.
+6. **Linux and handhelds, then macOS.** Builds on GitHub Actions start here or earlier if wanted.
 
 ## Limits to hold
 
