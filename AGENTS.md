@@ -127,7 +127,8 @@ must change its meaning, raise `VERSION` and convert in `tidy`.
 
 **A new colour set.** `Colours` in `look.rs`. `every_theme_is_readable` checks its contrast, and that of the window's themes.
 
-**A program wrongly taken for a game.** Add it to `NOT_GAMES` in `games.rs`, which is kept sorted.
+**A program wrongly taken for a game.** Add it to `NOT_GAMES` in `games.rs`, which is kept sorted. Make sure no game runs inside it:
+the shortcut does nothing in those programs, and VODKA, which draws the game itself, was on the list by mistake.
 
 ## Things that already went wrong
 

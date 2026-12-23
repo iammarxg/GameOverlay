@@ -237,9 +237,10 @@ impl Background {
 
     /// Switches the overlay on or off in the program in front. One that wasn't taken for a game gets added.
     fn toggle(&mut self) {
-        let path = front().filter(|f| f.pid != std::process::id()).and_then(|f| process::path(f.pid));
+        let mut path = front().filter(|f| f.pid != std::process::id()).and_then(|f| process::path(f.pid));
         let exe = |path: &str| process::exe_name(path).to_lowercase();
-        if let Some(path) = path.filter(|p| self.config.games.contains_key(&exe(p)) || !games::never_a_game(process::exe_name(p))) {
+        let refused = path.take_if(|p| !self.config.games.contains_key(&exe(p)) && games::never_a_game(process::exe_name(p)));
+        if let Some(path) = path {
             let exe = exe(&path);
             let name =
                 if self.config.games.contains_key(&exe) { None } else { games::from_store(&path).or_else(|| Some(games::name_from_file(&path))) };
@@ -253,7 +254,9 @@ impl Background {
         } else if self.game.is_some() {
             self.toggle_game();
         } else {
-            let t = format!("Press {} again while a game is in front.", self.config.keys.toggle.replace('+', " + "));
+            // Without the name, somebody whose game is wrongly on that list would never find out why nothing happens.
+            let why = refused.map(|p| format!("{} counts as an everyday program. ", process::exe_name(&p))).unwrap_or_default();
+            let t = format!("{why}Press {} again while a game is in front.", self.config.keys.toggle.replace('+', " + "));
             self.tray.say("No game to show the overlay in", &t);
         }
     }

@@ -60,7 +60,6 @@ const NOT_GAMES: &[&str] = &[
     "textinputhost",
     "vivaldi",
     "vlc",
-    "vodka",
     "wallpaper32",
     "wallpaper64",
     "windowsterminal",
@@ -333,7 +332,8 @@ mod tests {
         assert_eq!(recognise(r"X:\none\steamapps\common\ShareX\ShareX.exe"), None, "it is on Steam too");
         assert_eq!(recognise(r"C:\Program Files\Some Tool\tool.exe"), None);
         assert_eq!(recognise(r"X:\none\steamapps\common\Some Game\game.exe").as_deref(), Some("Some Game"));
-        for p in ["cs2.exe", "PRAGMATA.exe", "hl.exe", "Subnautica.exe", "portal2.exe"] {
+        // VODKA draws the game itself, only its launcher is an everyday program.
+        for p in ["cs2.exe", "PRAGMATA.exe", "hl.exe", "Subnautica.exe", "portal2.exe", "vodka.exe"] {
             assert!(!never_a_game(p), "{p}");
         }
     }
